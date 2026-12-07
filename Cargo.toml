@@ -41,6 +41,14 @@ categories = [
 exclude = [
     "/.github/",
     "/crates/",
+    # Development notes and repository configuration, not part of the crate
+    "/PUBLICATION-*.md",
+    "/.cargo/",
+    "/.gitignore",
+    "/about.hbs",
+    "/about.toml",
+    "/deny.toml",
+    "/rustfmt.toml",
     "*.orig",
     "*.original",
     "*.bak",

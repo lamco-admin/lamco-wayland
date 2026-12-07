@@ -40,6 +40,8 @@ categories = [
 exclude = [
     "/.github/",
     "/tests/",
+    # Development notes, not part of the crate
+    "/PUBLICATION_*.md",
     "*.orig",
     "*.original",
     "*.bak",
