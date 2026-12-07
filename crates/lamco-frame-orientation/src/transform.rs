@@ -59,13 +59,24 @@ impl FrameTransform {
         self as u32
     }
 
-    /// A short name for this transform, for configuration files and logs:
-    /// `none`, `90`, `180`, `270`, `flipped`, `flipped-90`, `flipped-180` or
-    /// `flipped-270`. These are the `wl_output.transform` entry names with a
-    /// hyphen for the underscore, except that the identity is `none` where
-    /// the protocol says `normal`. Each name stands for the transform with
-    /// that value; whether a setting that names one applies that transform or
-    /// undoes it is up to the program that reads the setting.
+    /// A short name for this transform, for configuration files and logs. A
+    /// name reads exactly like the value a producer declares, so a setting and
+    /// a declaration of the same transform mean the same thing:
+    ///
+    /// | Name | Value | What it does to the picture |
+    /// |------|------:|-----------------------------|
+    /// | `none` | 0 | Nothing |
+    /// | `90` | 1 | A quarter turn |
+    /// | `180` | 2 | A half turn |
+    /// | `270` | 3 | Three quarter turns |
+    /// | `flipped` | 4 | A mirror left to right |
+    /// | `flipped-90` | 5 | A mirror left to right, then a quarter turn |
+    /// | `flipped-180` | 6 | A flip top to bottom |
+    /// | `flipped-270` | 7 | A mirror left to right, then three quarter turns |
+    ///
+    /// The turns go the way the variants say. The names are the
+    /// `wl_output.transform` entry names with a hyphen for the underscore,
+    /// except that the identity is `none` where the protocol says `normal`.
     pub fn config_name(self) -> &'static str {
         match self {
             Self::Upright => "none",
@@ -79,9 +90,10 @@ impl FrameTransform {
         }
     }
 
-    /// The transform a [`config_name`](Self::config_name) names. Any other
-    /// string gives `None`, including a setting such as `auto` that leaves
-    /// the transform to be detected.
+    /// The transform a [`config_name`](Self::config_name) names, the same one a
+    /// producer declares with that value. Any other string gives `None`,
+    /// including a setting such as `auto` that leaves the transform to be
+    /// detected.
     pub fn from_config_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|t| t.config_name() == name)
     }
@@ -318,6 +330,32 @@ mod tests {
         assert_eq!(
             FrameTransform::from_config_name("flipped-180"),
             Some(FrameTransform::VerticalFlip)
+        );
+    }
+
+    #[test]
+    fn each_config_name_is_the_declared_value_it_names() {
+        let names = [
+            ("none", 0),
+            ("90", 1),
+            ("180", 2),
+            ("270", 3),
+            ("flipped", 4),
+            ("flipped-90", 5),
+            ("flipped-180", 6),
+            ("flipped-270", 7),
+        ];
+        for (name, code) in names {
+            assert_eq!(
+                FrameTransform::from_config_name(name),
+                FrameTransform::from_wl_code(code),
+                "{name}"
+            );
+        }
+        assert_ne!(
+            FrameTransform::from_config_name("flipped-270"),
+            Some(FrameTransform::Turned270),
+            "flipped-270 keeps its mirror"
         );
     }
 

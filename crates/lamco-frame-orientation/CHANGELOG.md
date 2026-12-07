@@ -12,8 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SPA_META_VideoTransform` give them, and their arithmetic: `then` and `inverse`,
   `with_vertical_flip` for a y-inverted buffer, `output_extent`, and `map_rect` and `map_point` to
   move rectangles and points, such as damage and pointer positions, from one orientation to
-  another. `from_wl_code`, `wl_code`, `config_name` and `from_config_name` convert to and from
-  numbers and short names.
+  another. `from_wl_code` and `wl_code` convert to and from the numbers, and `config_name` and
+  `from_config_name` to and from short names for settings, each of which reads exactly like the
+  value a producer declares (`flipped-270` is a mirror and then three quarter turns).
 - `OrientationClaim`, what's said about the layout of a frame's rows before anyone has looked at the
   pixels: `Declared` by the producer, `Known` from the compositor's capability or a calibration, or
   `Unknown`, which isn't a claim of upright.

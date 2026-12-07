@@ -29,7 +29,8 @@ It touches no pixels, has no dependencies and no `unsafe` code, and builds on an
 
 - **`FrameTransform`**: The eight orientations, numbered as Wayland's `wl_output.transform` and
   PipeWire's `SPA_META_VideoTransform` number them, with `then`, `inverse`, `output_extent`,
-  `map_rect` and `map_point`
+  `map_rect` and `map_point`, and short names for settings (`none`, `90`, ..., `flipped-270`) that
+  read exactly like the value a producer declares
 - **`OrientationClaim`**: What's said about a frame's rows before anyone has looked at the pixels:
   Declared by the producer, known from the compositor or a calibration, or unknown
 - **`Basis`**: The names for what a claim, or a later decision, rests on
