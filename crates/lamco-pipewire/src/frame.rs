@@ -10,7 +10,7 @@ use lamco_frame_orientation::{FrameTransform, OrientationClaim};
 
 use crate::ffi::DamageRegion;
 use crate::format::PixelFormat;
-use crate::meta::BufferMeta;
+use crate::meta::{BufferMeta, DamageRect};
 
 // =============================================================================
 // Frame Buffer Types (zero-copy DMA-BUF support)
@@ -91,7 +91,10 @@ pub struct DmaBufPlane {
 /// Raw frame data from a direct capture channel (no PipeWire).
 ///
 /// Carries pixel data with optional metadata. Fields that are `None`
-/// will be filled with defaults by the adapter.
+/// will be filled with defaults by the adapter. Build one with
+/// [`RawFrameData::new`] and set the fields the source knows; the struct is
+/// `#[non_exhaustive]`, so a field added later isn't a breaking change.
+#[non_exhaustive]
 pub struct RawFrameData {
     /// Pixel data.
     pub data: Vec<u8>,
@@ -109,6 +112,30 @@ pub struct RawFrameData {
     /// (single-stream direct channels historically had none) -- the adapter
     /// falls back to `0`, which is also correct for that single-stream case.
     pub monitor_index: Option<u32>,
+    /// The regions that changed since the source's previous frame. Empty when
+    /// the source doesn't know, which means the whole frame.
+    ///
+    /// In the coordinates of the picture as the source declares it: A transform
+    /// the source declares moves these rectangles along with the pixels, and a
+    /// correction found by checking the pixels, or set by hand, doesn't.
+    pub damage: Vec<DamageRect>,
+}
+
+impl RawFrameData {
+    /// A frame of `data` with nothing else known. Until its other fields are
+    /// set, the adapter gives it the stream's size, a stride of four bytes a
+    /// pixel, BGRx, monitor 0 and damage over the whole frame.
+    pub fn new(data: Vec<u8>) -> Self {
+        Self {
+            data,
+            width: None,
+            height: None,
+            stride: None,
+            format: None,
+            monitor_index: None,
+            damage: Vec::new(),
+        }
+    }
 }
 
 /// Video frame captured from PipeWire

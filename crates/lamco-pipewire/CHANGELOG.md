@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every byte, writes the rows the other way round. `VideoFrame::applied()` and
   `FrameFlags::ROWS_REVERSED` say whether a frame's rows were reversed. The handle starts as
   `Upright`, so nothing changes until it's set.
+- **A frame from a direct channel carries its damage.** `RawFrameData::damage` holds the regions
+  the source knows changed, as `DamageRect`s; empty means the source doesn't know, which is the
+  whole frame. The direct-channel adapter passes it on in `VideoFrame::damage_regions` and
+  `VideoFrame::meta.damage`, as the PipeWire path does, where before it always left both empty.
+
+### Changed
+- Breaking: `RawFrameData` is `#[non_exhaustive]`, so a struct literal no longer compiles outside
+  this crate. Build one with `RawFrameData::new(data)`, which leaves every other field unknown
+  (`None`, and empty damage), and set the fields the source knows on it. A field added later won't
+  break that code.
 
 ## [0.10.3] - 2026-11-26
 

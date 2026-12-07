@@ -502,6 +502,12 @@ impl PipeWireThreadManager {
                         frames_in_window = 0;
                         last_rate_log = std::time::Instant::now();
                     }
+                    // The same two forms the PipeWire path gives a frame's damage in.
+                    let damage_regions = raw
+                        .damage
+                        .iter()
+                        .map(|d| crate::ffi::DamageRegion::new(d.x, d.y, d.width, d.height))
+                        .collect();
                     let frame = VideoFrame {
                         frame_id: frame_count,
                         pts: frame_count * 33_333_333, // ~30fps
@@ -519,8 +525,11 @@ impl PipeWireThreadManager {
                         monitor_index: raw.monitor_index.unwrap_or(0),
                         buffer: crate::frame::FrameBuffer::Memory(Arc::new(raw.data)),
                         capture_time: SystemTime::now(),
-                        damage_regions: vec![],
-                        meta: crate::meta::BufferMeta::default(),
+                        damage_regions,
+                        meta: crate::meta::BufferMeta {
+                            damage: raw.damage,
+                            ..crate::meta::BufferMeta::default()
+                        },
                         flags: crate::frame::FrameFlags::new(),
                     };
                     if frame_tx.try_send(frame).is_err() {
@@ -2780,5 +2789,50 @@ mod tests {
                 let _ = nix::sys::mman::munmap(mapping.0, size);
             }
         }
+    }
+
+    #[test]
+    fn a_direct_frame_carries_its_damage_and_none_means_the_whole_frame() {
+        use crate::frame::RawFrameData;
+        use crate::meta::DamageRect;
+
+        let (raw_tx, raw_rx) = std_mpsc::channel();
+        let mut manager = PipeWireThreadManager::new_direct(raw_rx, 64, 32);
+
+        let mut damaged = RawFrameData::new(vec![0; 64 * 32 * 4]);
+        damaged.damage = vec![DamageRect {
+            x: 8,
+            y: 4,
+            width: 16,
+            height: 2,
+        }];
+        raw_tx.send(damaged).expect("the adapter is listening");
+        let frame = manager
+            .recv_frame_timeout(Duration::from_secs(5))
+            .expect("the adapter passes the frame on");
+        let regions: Vec<_> = frame
+            .damage_regions
+            .iter()
+            .map(|r| (r.x, r.y, r.width, r.height))
+            .collect();
+        assert_eq!(regions, [(8, 4, 16, 2)]);
+        let meta_damage: Vec<_> = frame
+            .meta
+            .damage
+            .iter()
+            .map(|r| (r.x, r.y, r.width, r.height))
+            .collect();
+        assert_eq!(meta_damage, [(8, 4, 16, 2)]);
+
+        raw_tx
+            .send(RawFrameData::new(vec![0; 64 * 32 * 4]))
+            .expect("the adapter is listening");
+        let whole = manager
+            .recv_frame_timeout(Duration::from_secs(5))
+            .expect("the adapter passes the frame on");
+        assert!(whole.damage_regions.is_empty() && whole.meta.damage.is_empty());
+        assert!(whole.has_significant_damage(1.0), "no damage reads as the whole frame");
+
+        manager.shutdown().expect("the adapter stops");
     }
 }
