@@ -104,6 +104,9 @@ assert_eq!(FrameTransform::Turned180.then(stated), FrameTransform::Mirrored);
 assert_eq!(FrameTransform::Turned90.inverse(), FrameTransform::Turned270);
 ```
 
+The same steps, printed, are in `examples/bottom_up_buffer.rs`:
+`cargo run -p lamco-frame-orientation --example bottom_up_buffer`.
+
 ## Installation
 
 ```toml
