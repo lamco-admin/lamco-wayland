@@ -132,8 +132,7 @@ rust-version = "1.95"
 # Dual license (permissive, industry standard)
 license = "MIT OR Apache-2.0"
 
-# Organization URLs
-homepage = "https://lamco.ai"
+# Each crate sets its own lamco.ai homepage; the repository is shared
 repository = "https://github.com/lamco-admin/lamco-wayland"
 
 [workspace.lints.rust]
