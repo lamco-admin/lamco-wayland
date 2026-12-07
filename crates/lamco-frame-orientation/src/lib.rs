@@ -33,9 +33,17 @@
 //! [`then`](FrameTransform::then) and [`inverse`](FrameTransform::inverse)
 //! compose and undo transforms; [`map_rect`](FrameTransform::map_rect) and
 //! [`map_point`](FrameTransform::map_point) move rectangles and points, such
-//! as damage and pointer positions, through them. Which orientation a
-//! producer reports its damage in is up to the producer, so whether damage
-//! needs moving at all is the caller's call.
+//! as damage and pointer positions, through them.
+//!
+//! # Damage and pointer positions
+//!
+//! A producer's damage rectangles and pointer positions are in the
+//! coordinates of the picture as the producer declares it. The transform it
+//! declares moves them along with the pixels; a correction found by checking
+//! the pixels, or set by hand, moves the pixels alone. A producer that
+//! declares nothing but delivers its rows the other way up still reports its
+//! damage in the picture it declares, so only the declared part of a
+//! correction applies to rectangles and points.
 //!
 //! # Claims
 //!

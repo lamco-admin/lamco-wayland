@@ -6,7 +6,9 @@ use crate::FrameTransform;
 ///
 /// One set of names serves the claim a source makes, a verdict a consumer
 /// reaches from the pixels and what's shown to the user, so that each can say
-/// where it came from in the same words.
+/// where it came from in the same words. Only a [`Declared`](Self::Declared)
+/// transform moves the producer's damage rectangles and pointer positions; a
+/// transform on any other basis moves the pixels alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Basis {
     /// A choice someone made by hand, such as a configuration value. A
@@ -51,6 +53,12 @@ impl Basis {
 /// its [`inverse`](FrameTransform::inverse), or applies it to show the picture
 /// upright is left to the consumer; for the two flips it's the same, since
 /// each is its own inverse.
+///
+/// The producer's damage rectangles and pointer positions follow only the
+/// declared part: The transform of a [`Declared`](Self::Declared) claim
+/// moves them along with the pixels, and the transform of a
+/// [`Known`](Self::Known) claim, a setting or a correction found from the
+/// pixels moves the pixels alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OrientationClaim {
     /// The producer states the layout of its own rows.

@@ -18,8 +18,12 @@ turns it upright mean the same thing by "flipped".
 
 It does the arithmetic for the eight orientations a rectangular picture can be in: Composing them,
 undoing them, and moving rectangles and points, such as damage and pointer positions, from one
-orientation to another. Which orientation a producer reports its damage in is up to the producer,
-so whether damage needs moving at all is the caller's call.
+orientation to another.
+
+A producer's damage rectangles and pointer positions are in the coordinates of the picture as the
+producer declares it. The transform it declares moves them along with the pixels; a correction
+found by checking the pixels, or set by hand, moves the pixels alone. So only the declared part of
+a correction applies to rectangles and points.
 Every transform is worked out from one mirror and up to three quarter turns, and the tests check
 each result against a picture whose pixels are all different, so no table is written out by hand.
 
