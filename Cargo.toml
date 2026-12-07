@@ -67,7 +67,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 # FEATURES
 # ============================================================================
 [features]
-default = ["portal", "pipewire", "video"]
+default = ["portal", "pipewire", "video", "frame-orientation"]
 
 # XDG Desktop Portal integration (screencast, remote desktop, clipboard)
 portal = ["dep:lamco-portal"]
@@ -78,8 +78,11 @@ pipewire = ["dep:lamco-pipewire"]
 # Video frame processing and RDP bitmap conversion
 video = ["dep:lamco-video"]
 
+# Frame orientation: the eight wl_output transforms and orientation claims
+frame-orientation = ["dep:lamco-frame-orientation"]
+
 # Enable all features from sub-crates
-full = ["portal", "pipewire", "video", "lamco-pipewire?/full", "lamco-video?/full"]
+full = ["portal", "pipewire", "video", "frame-orientation", "lamco-pipewire?/full", "lamco-video?/full"]
 
 # ============================================================================
 # LINTS (use workspace)
@@ -95,6 +98,7 @@ workspace = true
 lamco-portal = { version = "0.5.4", path = "crates/lamco-portal", optional = true }
 lamco-pipewire = { version = "0.10.3", path = "crates/lamco-pipewire", optional = true }
 lamco-video = { version = "0.6.2", path = "crates/lamco-video", optional = true }
+lamco-frame-orientation = { version = "0.1.0", path = "crates/lamco-frame-orientation", optional = true }
 
 # ============================================================================
 # WORKSPACE CONFIGURATION

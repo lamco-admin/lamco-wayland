@@ -17,6 +17,7 @@ Rust libraries for Wayland screen capture, XDG Portal integration, and video pro
 | [lamco-portal](https://crates.io/crates/lamco-portal) | [![Crates.io](https://img.shields.io/crates/v/lamco-portal.svg)](https://crates.io/crates/lamco-portal) | XDG Desktop Portal integration |
 | [lamco-pipewire](https://crates.io/crates/lamco-pipewire) | [![Crates.io](https://img.shields.io/crates/v/lamco-pipewire.svg)](https://crates.io/crates/lamco-pipewire) | PipeWire screen capture |
 | [lamco-video](https://crates.io/crates/lamco-video) | [![Crates.io](https://img.shields.io/crates/v/lamco-video.svg)](https://crates.io/crates/lamco-video) | Video processing & RDP bitmap conversion |
+| [lamco-frame-orientation](https://crates.io/crates/lamco-frame-orientation) | [![Crates.io](https://img.shields.io/crates/v/lamco-frame-orientation.svg)](https://crates.io/crates/lamco-frame-orientation) | Frame orientation: The eight `wl_output` transforms and orientation claims |
 
 ## Quick Start
 
@@ -86,6 +87,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 | `portal` | Yes | XDG Desktop Portal integration |
 | `pipewire` | Yes | PipeWire screen capture |
 | `video` | Yes | Video frame processing |
+| `frame-orientation` | Yes | Frame orientation types and transform arithmetic |
 | `full` | No | All features from all sub-crates |
 
 ## Use Cases

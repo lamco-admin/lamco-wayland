@@ -7,6 +7,8 @@
 //! - **[`portal`]** - XDG Desktop Portal integration (screencast, remote desktop, clipboard)
 //! - **[`pipewire`]** - PipeWire screen capture with DMA-BUF support
 //! - **[`video`]** - Video frame processing and RDP bitmap conversion
+//! - **[`frame_orientation`]** - Which way up a captured frame is: The eight `wl_output`
+//!   transforms and what a capture source claims about its rows
 //!
 //! # Features
 //!
@@ -31,6 +33,7 @@
 //! | `portal` | Yes | XDG Desktop Portal integration |
 //! | `pipewire` | Yes | PipeWire screen capture |
 //! | `video` | Yes | Video frame processing |
+//! | `frame-orientation` | Yes | Frame orientation types and transform arithmetic |
 //! | `full` | No | All features from all sub-crates |
 //!
 //! # Quick Start
@@ -117,6 +120,7 @@
 //! - [`lamco-portal`](https://crates.io/crates/lamco-portal) - Portal only
 //! - [`lamco-pipewire`](https://crates.io/crates/lamco-pipewire) - PipeWire only
 //! - [`lamco-video`](https://crates.io/crates/lamco-video) - Video processing only
+//! - [`lamco-frame-orientation`](https://crates.io/crates/lamco-frame-orientation) - Frame orientation only
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
@@ -127,6 +131,17 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 // RE-EXPORTS
 // =============================================================================
 
+/// Which way up a captured frame is.
+///
+/// This module provides the orientation vocabulary the capture crates share:
+/// - The eight `wl_output` transforms and their arithmetic
+/// - What a capture source claims about the layout of its rows, and what that rests on
+/// - Damage rectangles and pointer positions mapped between orientations
+///
+/// See [`lamco_frame_orientation`] documentation for details.
+#[cfg(feature = "frame-orientation")]
+#[cfg_attr(docsrs, doc(cfg(feature = "frame-orientation")))]
+pub use lamco_frame_orientation as frame_orientation;
 /// High-performance PipeWire screen capture with DMA-BUF support.
 ///
 /// This module provides access to PipeWire for video capture:
@@ -173,6 +188,8 @@ pub use lamco_video as video;
 /// use lamco_wayland::prelude::*;
 /// ```
 pub mod prelude {
+    #[cfg(feature = "frame-orientation")]
+    pub use lamco_frame_orientation::{FrameTransform, OrientationClaim};
     #[cfg(feature = "pipewire")]
     pub use lamco_pipewire::{PipeWireConfig, PipeWireError, PipeWireManager, VideoFrame};
     #[cfg(feature = "portal")]
@@ -202,5 +219,11 @@ mod tests {
     fn test_video_reexport() {
         // Just verify the re-export works
         let _ = video::ProcessorConfig::default();
+    }
+
+    #[test]
+    #[cfg(feature = "frame-orientation")]
+    fn test_frame_orientation_reexport() {
+        assert_eq!(frame_orientation::FrameTransform::default().wl_code(), 0);
     }
 }
