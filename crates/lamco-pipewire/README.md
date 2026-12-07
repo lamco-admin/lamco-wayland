@@ -16,6 +16,9 @@ High-performance PipeWire integration for Wayland screen capture with DMA-BUF su
 - **YUV Conversion**: Built-in NV12, I420, YUY2 to BGRA conversion
 - **Cursor Extraction**: Separate cursor tracking — position and, since 0.6.0, the real cursor image (`CursorMeta::bitmap`)
 - **Damage Tracking**: Region-based change detection for efficient encoding
+- **Orientation**: Each frame's orientation claim (`VideoFrame::claim`), in the types of
+  [`lamco-frame-orientation`](https://crates.io/crates/lamco-frame-orientation), and a copy that can
+  write a frame's rows in reverse order on request (`PipeWireThreadManager::copy_orientation`), since 0.11.0
 - **Adaptive Bitrate**: Network-aware bitrate control for streaming
 - **Error Recovery**: Automatic reconnection and stream recovery
 
@@ -80,7 +83,7 @@ let manager = PipeWireManager::new(config)?;
 
 ```toml
 [dependencies]
-lamco-pipewire = { version = "0.10", features = ["full"] }
+lamco-pipewire = { version = "0.11", features = ["full"] }
 ```
 
 ## Versions & compatibility
@@ -92,14 +95,15 @@ internals:
 
 | Line | Latest | PipeWire/SPA bindings | Metadata internals | libpipewire floor | Cursor bitmap |
 |------|--------|-----------------------|--------------------|-------------------|---------------|
-| **0.10.x** (current) | **0.10.3** | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | **0.3.62** | ✅ |
+| **0.11.x** (current) | **0.11.0** | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | **0.3.62** | ✅ |
+| 0.10.x (superseded) | 0.10.3 | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | 0.3.62 | ✅ |
 | 0.9.x (superseded) | 0.9.0 | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | 0.3.62 | ✅ |
 | 0.8.x (superseded) | 0.8.7 | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | 0.3.62 | ✅ |
 | 0.7.x (superseded, no longer maintained) | 0.7.0 | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | 0.3.62 | ✅ |
 | 0.5.x (frozen, no longer maintained) | 0.5.12 | 0.10 | raw `libspa_sys` FFI | 0.3.33 | — |
 | 0.4.x (legacy) | 0.4.5 | 0.9 | raw `libspa_sys` FFI | 0.3.33 | — |
 
-- **New code → `0.10` (0.10.3):** safe metadata internals, real cursor pixels, streams targeted by PipeWire serial where the portal gives one,
+- **New code → `0.11` (0.11.0):** safe metadata internals, each frame's orientation claim, real cursor pixels, streams targeted by PipeWire serial where the portal gives one,
   a virtual microphone source, current deps; needs system
   **libpipewire ≥ 0.3.62** (present on every currently-supported distro).
 - **`0.5` (0.5.12) is frozen.** Same 0.10 bindings and the same DMA-BUF race

@@ -5,6 +5,34 @@ All notable changes to the lamco-wayland workspace will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0] - 2026-12-06
+
+### Added
+- **lamco-frame-orientation 0.1.0:** A new crate in the workspace that says which way up a
+  captured frame is. `FrameTransform` names the eight `wl_output` transforms with the values
+  `wl_output` and `SPA_META_VideoTransform` give them and does their arithmetic,
+  `OrientationClaim` holds what a capture source says about the layout of its rows, and `Basis`
+  names what that rests on. A stated transform is the one that was applied to the buffer, so the
+  correction is its inverse, and a producer's damage and pointer positions follow only the
+  declared part of a correction. It has no dependencies. `lamco-wayland` re-exports it as
+  `frame_orientation` behind the new `frame-orientation` feature, which is on by default and part
+  of `full`, and the prelude gains `FrameTransform` and `OrientationClaim`.
+- **lamco-pipewire 0.11.0:** A frame says what its producer claims about the layout of its rows
+  (`VideoFrame::claim()` and `BufferMeta::claim()`): The transform metadata, followed by a flip top
+  to bottom when the chunk stride is negative. The copy out of PipeWire's buffer can write a
+  frame's rows in reverse order when a consumer asks for it through
+  `PipeWireThreadManager::copy_orientation()`, and `VideoFrame::applied()` and
+  `FrameFlags::ROWS_REVERSED` say whether it did. A frame from a direct channel carries the
+  source's damage (`RawFrameData::damage`) through to `VideoFrame`.
+
+### Changed
+- **Breaking: lamco-pipewire 0.11.0.** `RawFrameData` is `#[non_exhaustive]`, so a struct literal
+  no longer compiles outside the crate; build one with `RawFrameData::new(data)` and set the
+  fields the source knows. Every damage field and the cursor position say which coordinates
+  they're in: Those of the picture as its producer declares it.
+- **lamco-video 0.7.0:** Requires lamco-pipewire 0.11, whose `VideoFrame` its API takes.
+- `lamco-wayland` 0.12 is a new line, not semver-compatible with 0.11; 0.11.5 is the last 0.11.x.
+
 ## [0.11.5] - 2026-11-26
 
 ### Fixed

@@ -24,10 +24,10 @@ Rust libraries for Wayland screen capture, XDG Portal integration, and video pro
 ```toml
 [dependencies]
 # Use everything
-lamco-wayland = "0.11"
+lamco-wayland = "0.12"
 
 # Or select what you need
-lamco-wayland = { version = "0.11", default-features = false, features = ["portal"] }
+lamco-wayland = { version = "0.12", default-features = false, features = ["portal"] }
 ```
 
 ## Versions & compatibility
@@ -38,7 +38,8 @@ the line:
 
 | Line | `lamco-wayland` | `lamco-pipewire` | `lamco-portal` | `lamco-video` | PipeWire bindings | libpipewire floor |
 |------|-----------------|------------------|----------------|---------------|-------------------|-------------------|
-| **0.11.x** (current) | **0.11.5** | 0.10.3 | 0.5.4 | 0.6.2 | 0.10 | **0.3.62** |
+| **0.12.x** (current) | **0.12.0** | 0.11.0 | 0.5.4 | 0.7.0 | 0.10 | **0.3.62** |
+| 0.11.x (superseded) | 0.11.5 | 0.10.3 | 0.5.4 | 0.6.2 | 0.10 | 0.3.62 |
 | 0.10.x (superseded) | 0.10.2 | 0.9.0 | 0.5.2 | 0.5.0 | 0.10 | 0.3.62 |
 | 0.9.x (superseded) | 0.9.1 | 0.8.7 | 0.5.0 | 0.4.1 | 0.10 | 0.3.62 |
 | 0.8.x (superseded: zbus 5, ashpd 0.13) | 0.8.6 | 0.8.6 | 0.4.7 | 0.4.1 | 0.10 | 0.3.62 |
@@ -46,8 +47,8 @@ the line:
 | 0.5.x (frozen, no longer maintained) | 0.5.13 | 0.5.12 | 0.4.4 | 0.2.0 | 0.10 | 0.3.33 |
 | 0.4.x (legacy) | 0.4.7 | 0.4.5 | 0.4.1 | 0.1.10 | 0.9 | 0.3.33 |
 
-- **New code → `lamco-wayland = "0.11"`** — safe (`unsafe`-free) PipeWire metadata
-  internals, real cursor pixels, current dependencies; needs system
+- **New code → `lamco-wayland = "0.12"`:** Safe (`unsafe`-free) PipeWire metadata
+  internals, real cursor pixels, frame orientation, current dependencies; needs system
   **libpipewire ≥ 0.3.62**.
 - **0.5.x is frozen.** It received fixes in parallel with 0.6.x for a while;
   as of the 0.7.0 line it no longer does. Existing consumers on 0.5.x keep
@@ -55,9 +56,10 @@ the line:
 
 MSRV on the current line is **Rust 1.95** (edition 2024) for `lamco-pipewire`, `lamco-video` and
 `lamco-wayland`, which parking_lot 0.13 requires, and **Rust 1.89** for `lamco-portal`, which zbus 6
-and ashpd 0.14 require. Each crate asks for what its dependencies need and no more. The 0.5.x,
-0.7.x, 0.8.x, 0.9.x and 0.10.x lines are not semver-compatible with each other — pin to one
-deliberately. Full detail: [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md).
+and ashpd 0.14 require. `lamco-frame-orientation` (0.1.0, new in 0.12.0) has no dependencies and
+declares the workspace's 1.95. Each crate asks for what its dependencies need and no more. The
+0.5.x, 0.7.x, 0.8.x, 0.9.x, 0.10.x and 0.11.x lines are not semver-compatible with each other, so
+pin to one deliberately. Full detail: [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md).
 
 ```rust
 use lamco_wayland::prelude::*;

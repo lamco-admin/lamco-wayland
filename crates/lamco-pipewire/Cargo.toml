@@ -3,7 +3,7 @@
 # PACKAGE IDENTITY
 # ============================================================================
 name = "lamco-pipewire"
-version = "0.10.3"
+version = "0.11.0"
 
 # ============================================================================
 # PACKAGE CONFIGURATION (inherited from workspace)
