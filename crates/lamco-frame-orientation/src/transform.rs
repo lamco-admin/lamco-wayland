@@ -81,7 +81,8 @@ impl FrameTransform {
     /// [`inverse`](Self::inverse): `90` is a buffer turned a quarter
     /// counter-clockwise, which the correction turns back. The names are the
     /// `wl_output.transform` entry names with a hyphen for the underscore,
-    /// except that the identity is `none` where the protocol says `normal`.
+    /// except that the identity is written `none` where the protocol says
+    /// `normal`; [`from_config_name`](Self::from_config_name) reads both.
     pub fn config_name(self) -> &'static str {
         match self {
             Self::Upright => "none",
@@ -96,10 +97,13 @@ impl FrameTransform {
     }
 
     /// The transform a [`config_name`](Self::config_name) names, the same one a
-    /// producer declares with that value. Any other string gives `None`,
-    /// including a setting such as `auto` that leaves the transform to be
-    /// detected.
+    /// producer declares with that value. `normal`, the protocol's name for the
+    /// identity, is read as `none`. Any other string gives `None`, including a
+    /// setting such as `auto` that leaves the transform to be detected.
     pub fn from_config_name(name: &str) -> Option<Self> {
+        if name == "normal" {
+            return Some(Self::Upright);
+        }
         Self::ALL.into_iter().find(|t| t.config_name() == name)
     }
 
@@ -320,6 +324,16 @@ mod tests {
         }
         assert_eq!(FrameTransform::from_wl_code(8), None);
         assert_eq!(FrameTransform::from_wl_code(u32::MAX), None);
+    }
+
+    #[test]
+    fn normal_is_read_as_none_and_none_is_written() {
+        assert_eq!(
+            FrameTransform::from_config_name("normal"),
+            Some(FrameTransform::Upright)
+        );
+        assert_eq!(FrameTransform::Upright.config_name(), "none");
+        assert_eq!(FrameTransform::from_config_name("none"), Some(FrameTransform::Upright));
     }
 
     #[test]
