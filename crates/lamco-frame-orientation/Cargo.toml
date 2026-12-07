@@ -1,0 +1,109 @@
+[package]
+# ============================================================================
+# PACKAGE IDENTITY
+# ============================================================================
+name = "lamco-frame-orientation"
+version = "0.1.0"
+
+# ============================================================================
+# PACKAGE CONFIGURATION (inherited from workspace)
+# ============================================================================
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+# The crate has no page of its own yet; the workspace page stands in until
+# /open-source/lamco-wayland/frame-orientation/ exists (one-time exception to
+# the website-link gate, granted 2026-12-06).
+homepage = "https://lamco.ai/open-source/lamco-wayland/"
+repository.workspace = true
+
+# ============================================================================
+# CRATE-SPECIFIC METADATA
+# ============================================================================
+description = "The eight wl_output transforms, orientation claims and rectangle mapping for captured frames, by Lamco Development LLC"
+documentation = "https://docs.rs/lamco-frame-orientation"
+readme = "README.md"
+
+# Keywords for crates.io search (max 5, max 20 chars each)
+keywords = ["wayland", "screen-capture", "transform", "orientation", "rotation"]
+
+# Categories for crates.io browsing (max 5)
+# See: https://crates.io/category_slugs
+categories = [
+    "multimedia::video",   # Orientation of captured video frames
+    "graphics",            # Rectangle and point geometry under the eight transforms
+]
+
+# ============================================================================
+# PUBLISHING CONFIGURATION
+# ============================================================================
+
+# Files to exclude from the published crate (reduces download size)
+exclude = [
+    "/.github/",
+    "/tests/",
+    "*.orig",
+    "*.original",
+    "*.bak",
+]
+
+# ============================================================================
+# BADGES (maintenance status)
+# ============================================================================
+[badges]
+maintenance = { status = "actively-developed" }
+
+# ============================================================================
+# DOCS.RS CONFIGURATION
+# ============================================================================
+[package.metadata.docs.rs]
+all-features = true
+# Nothing here is platform-specific, so one target is enough
+targets = ["x86_64-unknown-linux-gnu"]
+rustdoc-args = ["--cfg", "docsrs"]
+
+# ============================================================================
+# LINTS (the workspace's, with the numeric casts allowed)
+# The casts are between a transform's value (0 to 7) and its discriminant, and
+# from coordinates already clamped to the target type's range, so none of them
+# can truncate or wrap; lamco-video and lamco-pipewire allow them the same way.
+# ============================================================================
+[lints.rust]
+unsafe_code = "warn"
+unsafe_op_in_unsafe_fn = "warn"
+invalid_reference_casting = "warn"
+unused_unsafe = "warn"
+elided_lifetimes_in_paths = "warn"
+single_use_lifetimes = "warn"
+unreachable_pub = "warn"
+
+[lints.clippy]
+# Unsafe code
+undocumented_unsafe_blocks = "warn"
+multiple_unsafe_ops_per_block = "warn"
+missing_safety_doc = "warn"
+
+# Numeric casts, allowed as explained above
+as_conversions = "allow"
+cast_lossless = "allow"
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+
+# Correctness
+unwrap_used = "warn"
+panic = "warn"
+
+# Style and readability
+similar_names = "warn"
+wildcard_imports = "warn"
+
+# Performance
+large_futures = "warn"
+rc_buffer = "warn"
+or_fun_call = "warn"
+
+# Relaxed lints, as in the workspace
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
