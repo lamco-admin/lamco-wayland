@@ -66,7 +66,7 @@ give the buffer, as `SPA_META_VideoTransform` documents it, with rotations count
 | Claim | Meaning | Basis |
 |-------|---------|-------|
 | `Declared(t)` | The producer states it itself | `Declared` |
-| `Known { transform, basis }` | The producer states nothing, but what it does is known | `Capability` or `Calibrated` |
+| `Known { transform, basis }` | The producer states nothing, but what it does is known | `Capability` or `Calibrated`, the two values of `KnownBasis` |
 | `Unknown` | Nothing says, which isn't a claim of upright | `Unjudged` |
 
 `Basis` has three more names, `Setting`, `Remembered` and `Verified`, for the decision a consumer

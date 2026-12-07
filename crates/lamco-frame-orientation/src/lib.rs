@@ -58,7 +58,7 @@
 //!   itself, in transform metadata, a negative stride or a y-inverted flag.
 //! - [`Known`](OrientationClaim::Known): The producer states nothing, but
 //!   what it does is known, either from the compositor and its version or
-//!   from a calibration.
+//!   from a calibration; its [`KnownBasis`] can be nothing else.
 //! - [`Unknown`](OrientationClaim::Unknown): Nothing says. That isn't a claim
 //!   of upright, since some producers send bottom-up rows with no metadata
 //!   and a positive stride.
@@ -113,6 +113,6 @@ mod claim;
 mod geometry;
 mod transform;
 
-pub use claim::{Basis, OrientationClaim};
+pub use claim::{Basis, KnownBasis, OrientationClaim};
 pub use geometry::{PicturePoint, PictureRect};
 pub use transform::FrameTransform;

@@ -20,5 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Unknown`, which isn't a claim of upright. A stated transform is the one that was applied to the
   buffer, as `SPA_META_VideoTransform` documents it, so the correction is its inverse. A
   producer's damage and pointer positions follow only the declared part of a correction.
-- `Basis`, the names for what a claim or a later decision about a frame's orientation rests on.
+- `Basis`, the names for what a claim or a later decision about a frame's orientation rests on, and
+  `KnownBasis`, the two a `Known` claim can rest on (capability or calibration), so that a `Known`
+  claim on any other basis doesn't compile.
 - `PictureRect`, with `clipped_to_picture` for damage that hangs over an edge, and `PicturePoint`.

@@ -46,6 +46,49 @@ impl Basis {
     }
 }
 
+/// What a [`Known`](OrientationClaim::Known) claim rests on: The two bases on
+/// which something other than the producer can say what the producer does.
+///
+/// ```
+/// use lamco_frame_orientation::{Basis, FrameTransform, KnownBasis, OrientationClaim};
+///
+/// let claim = OrientationClaim::Known {
+///     transform: FrameTransform::VerticalFlip,
+///     basis: KnownBasis::Calibrated,
+/// };
+/// assert_eq!(claim, OrientationClaim::calibrated(FrameTransform::VerticalFlip));
+/// assert_eq!(claim.basis(), Basis::Calibrated);
+/// ```
+///
+/// A `Known` claim can't rest on any other basis:
+///
+/// ```compile_fail
+/// use lamco_frame_orientation::{Basis, FrameTransform, OrientationClaim};
+///
+/// let claim = OrientationClaim::Known {
+///     transform: FrameTransform::VerticalFlip,
+///     basis: Basis::Declared,
+/// };
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum KnownBasis {
+    /// From what the compositor, at its version, is known to do:
+    /// [`Basis::Capability`].
+    Capability,
+    /// From a calibration, in which a known picture was shown and found in the
+    /// capture: [`Basis::Calibrated`].
+    Calibrated,
+}
+
+impl From<KnownBasis> for Basis {
+    fn from(basis: KnownBasis) -> Self {
+        match basis {
+            KnownBasis::Capability => Self::Capability,
+            KnownBasis::Calibrated => Self::Calibrated,
+        }
+    }
+}
+
 /// What's said about the layout of the rows a source delivers, before anyone
 /// has looked at the pixels.
 ///
@@ -64,15 +107,15 @@ impl Basis {
 pub enum OrientationClaim {
     /// The producer states the layout of its own rows.
     Declared(FrameTransform),
-    /// The producer states nothing, and something else says what it does.
-    /// Build it with [`known_by_capability`](Self::known_by_capability) or
-    /// [`calibrated`](Self::calibrated): Those are the two bases a `Known`
-    /// claim rests on.
+    /// The producer states nothing, and something else says what it does: The
+    /// compositor's known behaviour or a calibration, and nothing else.
+    /// [`known_by_capability`](Self::known_by_capability) and
+    /// [`calibrated`](Self::calibrated) build one.
     Known {
         /// The transform the claim states.
         transform: FrameTransform,
-        /// What says so: [`Basis::Capability`] or [`Basis::Calibrated`].
-        basis: Basis,
+        /// What says so.
+        basis: KnownBasis,
     },
     /// Nothing says. Missing metadata isn't a claim of upright, since some
     /// producers send bottom-up rows with no metadata and a positive stride.
@@ -85,7 +128,7 @@ impl OrientationClaim {
     pub fn known_by_capability(transform: FrameTransform) -> Self {
         Self::Known {
             transform,
-            basis: Basis::Capability,
+            basis: KnownBasis::Capability,
         }
     }
 
@@ -94,7 +137,7 @@ impl OrientationClaim {
     pub fn calibrated(transform: FrameTransform) -> Self {
         Self::Known {
             transform,
-            basis: Basis::Calibrated,
+            basis: KnownBasis::Calibrated,
         }
     }
 
@@ -111,7 +154,7 @@ impl OrientationClaim {
     pub fn basis(self) -> Basis {
         match self {
             Self::Declared(_) => Basis::Declared,
-            Self::Known { basis, .. } => basis,
+            Self::Known { basis, .. } => basis.into(),
             Self::Unknown => Basis::Unjudged,
         }
     }
@@ -121,8 +164,12 @@ impl OrientationClaim {
 mod tests {
     use super::*;
 
+    // That a Known claim can't hold any other basis is checked at compile time,
+    // by the compile_fail example on KnownBasis.
     #[test]
-    fn known_constructor_rejects_other_bases() {
+    fn a_known_claim_rests_on_capability_or_calibration() {
+        assert_eq!(Basis::from(KnownBasis::Capability), Basis::Capability);
+        assert_eq!(Basis::from(KnownBasis::Calibrated), Basis::Calibrated);
         for transform in FrameTransform::ALL {
             let by_capability = OrientationClaim::known_by_capability(transform);
             assert_eq!(by_capability.basis(), Basis::Capability);
