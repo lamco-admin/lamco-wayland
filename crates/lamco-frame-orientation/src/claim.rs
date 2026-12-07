@@ -15,7 +15,9 @@ pub enum Basis {
     /// decision, not a claim about the source.
     Setting,
     /// Stated by the producer with the frame: Transform metadata, a negative
-    /// stride, or a y-inverted flag such as wlr-screencopy's `Y_INVERT`.
+    /// stride, or a y-inverted flag such as wlr-screencopy's `Y_INVERT`. A
+    /// check of the pixels never overturns a declared claim, as it may a claim
+    /// on any other basis; pixels that contradict one are reported, not acted on.
     Declared,
     /// From what the compositor, at its version, is known to do.
     Capability,
