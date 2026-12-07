@@ -30,7 +30,7 @@ zbus 6 and ashpd 0.14, which `lamco-portal` 0.5 uses, require 1.89. On an older
 toolchain, `lamco-pipewire` 0.10.1, `lamco-video` 0.6.1 and `lamco-wayland` 0.11.3
 are the last releases that build on Rust 1.89. `lamco-frame-orientation`, which
 `lamco-pipewire` uses from 0.11.0 and `lamco-wayland` re-exports from 0.12.0, has
-no dependencies and declares the workspace's 1.95.
+no dependencies and builds on Rust 1.89.
 
 ## Which line should I use?
 

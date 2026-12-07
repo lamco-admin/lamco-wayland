@@ -57,7 +57,7 @@ the line:
 MSRV on the current line is **Rust 1.95** (edition 2024) for `lamco-pipewire`, `lamco-video` and
 `lamco-wayland`, which parking_lot 0.13 requires, and **Rust 1.89** for `lamco-portal`, which zbus 6
 and ashpd 0.14 require. `lamco-frame-orientation` (0.1.0, new in 0.12.0) has no dependencies and
-declares the workspace's 1.95. Each crate asks for what its dependencies need and no more. The
+builds on **Rust 1.89** too. Each crate asks for what its dependencies need and no more. The
 0.5.x, 0.7.x, 0.8.x, 0.9.x, 0.10.x and 0.11.x lines are not semver-compatible with each other, so
 pin to one deliberately. Full detail: [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md).
 

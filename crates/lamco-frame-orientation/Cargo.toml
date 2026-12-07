@@ -9,7 +9,9 @@ version = "0.1.0"
 # PACKAGE CONFIGURATION (inherited from workspace)
 # ============================================================================
 edition.workspace = true
-rust-version.workspace = true
+# Nothing in it needs the workspace's 1.95, so it keeps the oldest toolchain the
+# workspace checks, as lamco-portal does.
+rust-version = "1.89"
 license.workspace = true
 # The crate has no page of its own yet; the workspace page stands in until
 # /open-source/lamco-wayland/frame-orientation/ exists (one-time exception to

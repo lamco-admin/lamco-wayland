@@ -68,7 +68,7 @@ jobs:
           RUSTDOCFLAGS: -Dwarnings
 
   msrv:
-    name: MSRV (1.95, lamco-portal 1.89)
+    name: MSRV (1.95; lamco-portal and lamco-frame-orientation 1.89)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -85,6 +85,8 @@ jobs:
         run: cargo +1.95 check --workspace --all-features --all-targets
       - name: Check lamco-portal on its own MSRV
         run: cargo +1.89 check -p lamco-portal --all-features --all-targets
+      - name: Check lamco-frame-orientation on its own MSRV
+        run: cargo +1.89 check -p lamco-frame-orientation --all-features --all-targets
 
   deny:
     name: Cargo Deny

@@ -128,7 +128,7 @@ lamco-wayland ecosystem for building Wayland-native applications in Rust.
 
 ## Requirements
 
-- **Rust 1.95+** (edition 2024)
+- **Rust 1.89+** (edition 2024)
 
 ## Related Crates
 
