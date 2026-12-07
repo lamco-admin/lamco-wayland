@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   value a producer declares (`flipped-270` is a mirror and then three quarter turns).
 - `OrientationClaim`, what's said about the layout of a frame's rows before anyone has looked at the
   pixels: `Declared` by the producer, `Known` from the compositor's capability or a calibration, or
-  `Unknown`, which isn't a claim of upright.
+  `Unknown`, which isn't a claim of upright. A stated transform is the one that was applied to the
+  buffer, as `SPA_META_VideoTransform` documents it, so the correction is its inverse. A
+  producer's damage and pointer positions follow only the declared part of a correction.
 - `Basis`, the names for what a claim or a later decision about a frame's orientation rests on.
 - `PictureRect`, with `clipped_to_picture` for damage that hangs over an edge, and `PicturePoint`.

@@ -49,12 +49,11 @@ impl Basis {
 /// What's said about the layout of the rows a source delivers, before anyone
 /// has looked at the pixels.
 ///
-/// A claim holds the transform that was stated, one of the eight.
-/// `SPA_META_VideoTransform` is documented as the transformation that was
-/// applied to the buffer. Whether a consumer undoes the stated transform, with
-/// its [`inverse`](FrameTransform::inverse), or applies it to show the picture
-/// upright is left to the consumer; for the two flips it's the same, since
-/// each is its own inverse.
+/// A claim holds the transform that was stated, one of the eight: The one that
+/// was applied to the upright picture to give the buffer, as
+/// `SPA_META_VideoTransform` documents it, with rotations counter-clockwise as
+/// `wl_output` defines them. The correction that makes the picture upright is
+/// its [`inverse`](FrameTransform::inverse).
 ///
 /// The producer's damage rectangles and pointer positions follow only the
 /// declared part: The transform of a [`Declared`](Self::Declared) claim

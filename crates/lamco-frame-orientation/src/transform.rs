@@ -10,7 +10,9 @@ use crate::{PicturePoint, PictureRect};
 ///
 /// Read as an operation, a variant says where each pixel of a picture goes: A
 /// `Mirrored*` variant mirrors left to right first and then turns, and turns
-/// are counter-clockwise, as `wl_output` defines them.
+/// are counter-clockwise, as `wl_output` defines them. As a declared value it's
+/// the transform that was applied to the buffer, so the correction is its
+/// [`inverse`](Self::inverse).
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum FrameTransform {
@@ -66,15 +68,18 @@ impl FrameTransform {
     /// | Name | Value | What it does to the picture |
     /// |------|------:|-----------------------------|
     /// | `none` | 0 | Nothing |
-    /// | `90` | 1 | A quarter turn |
+    /// | `90` | 1 | A quarter turn counter-clockwise |
     /// | `180` | 2 | A half turn |
-    /// | `270` | 3 | Three quarter turns |
+    /// | `270` | 3 | Three quarter turns counter-clockwise |
     /// | `flipped` | 4 | A mirror left to right |
-    /// | `flipped-90` | 5 | A mirror left to right, then a quarter turn |
+    /// | `flipped-90` | 5 | A mirror left to right, then a quarter turn counter-clockwise |
     /// | `flipped-180` | 6 | A flip top to bottom |
-    /// | `flipped-270` | 7 | A mirror left to right, then three quarter turns |
+    /// | `flipped-270` | 7 | A mirror left to right, then three quarter turns counter-clockwise |
     ///
-    /// The turns go the way the variants say. The names are the
+    /// Like a declared value, a name says what was done to the picture, and the
+    /// correction that makes it upright is the transform's
+    /// [`inverse`](Self::inverse): `90` is a buffer turned a quarter
+    /// counter-clockwise, which the correction turns back. The names are the
     /// `wl_output.transform` entry names with a hyphen for the underscore,
     /// except that the identity is `none` where the protocol says `normal`.
     pub fn config_name(self) -> &'static str {

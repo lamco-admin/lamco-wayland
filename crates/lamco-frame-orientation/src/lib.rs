@@ -49,11 +49,10 @@
 //!
 //! An [`OrientationClaim`] is what's said about the layout of a frame's rows
 //! before anyone has looked at the pixels, and it holds the transform that was
-//! stated. `SPA_META_VideoTransform` is documented as the transformation that
-//! was applied to the buffer. Whether a consumer undoes a stated transform,
-//! with its [`inverse`](FrameTransform::inverse), or applies it to show the
-//! picture upright is left to the consumer; for the two flips it's the same,
-//! since each is its own inverse.
+//! stated. A stated transform is the one that was applied to the upright
+//! picture to give the buffer, as `SPA_META_VideoTransform` documents it, with
+//! rotations counter-clockwise as `wl_output` defines them; the correction that
+//! makes the picture upright is its [`inverse`](FrameTransform::inverse).
 //!
 //! - [`Declared`](OrientationClaim::Declared): The producer states the layout
 //!   itself, in transform metadata, a negative stride or a y-inverted flag.
@@ -102,6 +101,9 @@
 //! // Two flips make nothing, and a half turn followed by a flip is a mirror.
 //! assert_eq!(stated.then(stated), FrameTransform::Upright);
 //! assert_eq!(FrameTransform::Turned180.then(stated), FrameTransform::Mirrored);
+//!
+//! // A buffer declared as turned a quarter counter-clockwise is turned back by three.
+//! assert_eq!(FrameTransform::Turned90.inverse(), FrameTransform::Turned270);
 //! ```
 
 #![cfg_attr(docsrs, feature(doc_cfg))]

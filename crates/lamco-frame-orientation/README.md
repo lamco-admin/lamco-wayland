@@ -59,10 +59,9 @@ protocols define them. Rows stored bottom-up are in the `VerticalFlip` layout.
 
 ## Claims and bases
 
-A claim holds the transform that was stated. `SPA_META_VideoTransform` is documented as the
-transformation that was applied to the buffer. Whether a consumer undoes a stated transform, with
-`inverse()`, or applies it to show the picture upright is left to the consumer; for the two flips
-it's the same, since each is its own inverse.
+A claim holds the transform that was stated: The one that was applied to the upright picture to
+give the buffer, as `SPA_META_VideoTransform` documents it, with rotations counter-clockwise as
+`wl_output` defines them. The correction that makes the picture upright is its `inverse()`.
 
 | Claim | Meaning | Basis |
 |-------|---------|-------|
@@ -100,6 +99,9 @@ assert_eq!(
 // Two flips make nothing, and a half turn followed by a flip is a mirror.
 assert_eq!(stated.then(stated), FrameTransform::Upright);
 assert_eq!(FrameTransform::Turned180.then(stated), FrameTransform::Mirrored);
+
+// A buffer declared as turned a quarter counter-clockwise is turned back by three.
+assert_eq!(FrameTransform::Turned90.inverse(), FrameTransform::Turned270);
 ```
 
 ## Installation
