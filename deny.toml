@@ -2,6 +2,9 @@
 all-features = true
 
 [advisories]
+# An ignore that matches nothing in the graph fails the check instead of
+# warning, so a stale one can't outlive its advisory as a line nobody reads.
+unused-ignored-advisory = "deny"
 
 [licenses]
 # The full all-features graph (ashpd/zbus D-Bus stack, the PipeWire FFI tree,
