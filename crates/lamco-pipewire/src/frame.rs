@@ -174,7 +174,13 @@ pub struct VideoFrame {
     /// Capture timestamp
     pub capture_time: SystemTime,
 
-    /// Damage regions (optional optimization)
+    /// Damage regions (optional optimization). Empty when the producer didn't say, which
+    /// means the whole frame.
+    ///
+    /// In the coordinates of the picture as the producer declares it: The transform it
+    /// declares ([`claim`](Self::claim)) moves these regions along with the pixels, and a
+    /// correction found by checking the pixels, or set by hand, doesn't. Nor does the row
+    /// reversal the copy applied ([`applied`](Self::applied)).
     pub damage_regions: Vec<DamageRegion>,
 
     /// SPA buffer metadata (transform, header, crop, damage, cursor)

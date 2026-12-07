@@ -38,6 +38,10 @@ pub struct BufferMeta {
 
     /// SPA_META_VideoDamage: changed regions since last buffer.
     /// Enables partial-frame encoding for bandwidth optimization.
+    ///
+    /// In the coordinates of the picture as the producer declares it: The transform it
+    /// declares ([`claim`](Self::claim)) moves these rectangles along with the pixels, and a
+    /// correction found by checking the pixels, or set by hand, doesn't.
     pub damage: Vec<DamageRect>,
 
     /// SPA_META_Cursor: cursor position, hotspot, and (when present) bitmap.
@@ -171,7 +175,8 @@ pub struct CursorMeta {
     /// COSMIC portal write it when the pointer isn't on the stream; what it
     /// means for another producer is the consumer's call.
     pub id: u32,
-    /// Position on screen
+    /// Position on screen, in the coordinates of the picture as the producer declares it,
+    /// like the buffer's damage ([`BufferMeta::damage`]).
     pub position: (i32, i32),
     /// Hotspot offset within the cursor bitmap
     pub hotspot: (i32, i32),

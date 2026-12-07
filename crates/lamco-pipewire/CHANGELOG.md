@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `VideoFrame::meta.damage`, as the PipeWire path does, where before it always left both empty.
 
 ### Changed
+- `BufferMeta::damage`, `VideoFrame::damage_regions`, `RawFrameData::damage` and
+  `CursorMeta::position` say which coordinates they're in: Those of the picture as its producer
+  declares it. A declared transform moves them along with the pixels; a correction found by
+  checking the pixels, or set by hand, doesn't.
 - Breaking: `RawFrameData` is `#[non_exhaustive]`, so a struct literal no longer compiles outside
   this crate. Build one with `RawFrameData::new(data)`, which leaves every other field unknown
   (`None`, and empty damage), and set the fields the source knows on it. A field added later won't
