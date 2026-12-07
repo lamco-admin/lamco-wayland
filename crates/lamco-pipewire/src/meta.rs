@@ -85,21 +85,26 @@ pub struct BufferMeta {
 impl BufferMeta {
     /// What the producer says about the layout of this buffer's rows.
     ///
-    /// Transform metadata is a statement, and a transform of 0 states that the rows are
-    /// upright. Without it a negative chunk stride states that they run bottom-up. With
-    /// neither the producer has said nothing, which is [`OrientationClaim::Unknown`] and not
-    /// a claim of upright: KWin delivers bottom-up memory buffers with no transform and a
-    /// positive stride whenever it composites with OpenGL ES (6.0 to 6.7).
+    /// Transform metadata states a transform, and a transform of 0 states upright rows. A
+    /// negative chunk stride states that the rows run bottom-up, which comes after the stated
+    /// transform as a flip top to bottom ([`FrameTransform::with_vertical_flip`]); without
+    /// transform metadata it's the flip alone. With neither the producer has said nothing,
+    /// which is [`OrientationClaim::Unknown`] and not a claim of upright: KWin delivers
+    /// bottom-up memory buffers with no transform and a positive stride whenever it composites
+    /// with OpenGL ES (6.0 to 6.7).
     ///
-    /// A transform value outside the eight that `wl_output` defines states nothing.
+    /// A transform value outside the eight that `wl_output` defines states nothing, whatever
+    /// the stride.
     pub fn claim(&self) -> OrientationClaim {
-        if let Some(stated) = self.transform.and_then(FrameTransform::from_wl_code) {
-            OrientationClaim::Declared(stated)
-        } else if self.transform.is_none() && self.chunk_stride < 0 {
-            OrientationClaim::Declared(FrameTransform::VerticalFlip)
-        } else {
-            OrientationClaim::Unknown
-        }
+        let bottom_up = self.chunk_stride < 0;
+        let stated = match self.transform {
+            Some(code) => FrameTransform::from_wl_code(code),
+            None if bottom_up => Some(FrameTransform::Upright),
+            None => None,
+        };
+        stated.map_or(OrientationClaim::Unknown, |transform| {
+            OrientationClaim::Declared(transform.with_vertical_flip(bottom_up))
+        })
     }
 }
 
@@ -375,15 +380,34 @@ mod claim_tests {
     }
 
     #[test]
-    fn a_stated_transform_outranks_the_stride() {
-        assert_eq!(
-            meta(Some(0), -7680).claim(),
-            OrientationClaim::Declared(FrameTransform::Upright)
-        );
-        assert_eq!(
-            meta(Some(2), -7680).claim(),
-            OrientationClaim::Declared(FrameTransform::Turned180)
-        );
+    fn a_negative_stride_flips_after_the_stated_transform_for_all_sixteen() {
+        use FrameTransform::{
+            Mirrored, MirroredTurned90, MirroredTurned270, Turned90, Turned180, Turned270, Upright, VerticalFlip,
+        };
+        // Each transform followed by a flip top to bottom, worked out by hand: A half turn
+        // then a flip is a mirror, a mirror then a flip is a half turn, and so on.
+        let flipped_after = [
+            (Upright, VerticalFlip),
+            (Turned90, MirroredTurned90),
+            (Turned180, Mirrored),
+            (Turned270, MirroredTurned270),
+            (Mirrored, Turned180),
+            (MirroredTurned90, Turned90),
+            (VerticalFlip, Upright),
+            (MirroredTurned270, Turned270),
+        ];
+        for (stated, bottom_up) in flipped_after {
+            assert_eq!(
+                meta(Some(stated.wl_code()), 7680).claim(),
+                OrientationClaim::Declared(stated),
+                "{stated:?} with a positive stride"
+            );
+            assert_eq!(
+                meta(Some(stated.wl_code()), -7680).claim(),
+                OrientationClaim::Declared(bottom_up),
+                "{stated:?} with a negative stride"
+            );
+        }
     }
 
     #[test]

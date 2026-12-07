@@ -10,7 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **A frame says what its producer claims about the layout of its rows.** `BufferMeta::claim()` and
   `VideoFrame::claim()` give an `OrientationClaim` from the new `lamco-frame-orientation` crate:
-  The transform metadata when the producer sent it, bottom-up rows for a negative chunk stride, and
+  The transform metadata when the producer sent it, followed by a flip top to bottom when the chunk
+  stride is negative (a negative stride with no transform metadata is that flip alone), and
   `Unknown` when the producer said nothing. Nothing said isn't a claim of upright: KWin 6.0 to 6.7
   delivers bottom-up memory buffers with no transform and a positive stride when it composites with
   OpenGL ES.
