@@ -5,6 +5,22 @@ All notable changes to lamco-pipewire will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **A frame says what its producer claims about the layout of its rows.** `BufferMeta::claim()` and
+  `VideoFrame::claim()` give an `OrientationClaim` from the new `lamco-frame-orientation` crate:
+  The transform metadata when the producer sent it, bottom-up rows for a negative chunk stride, and
+  `Unknown` when the producer said nothing. Nothing said isn't a claim of upright: KWin 6.0 to 6.7
+  delivers bottom-up memory buffers with no transform and a positive stride when it composites with
+  OpenGL ES.
+- **The copy can write a frame's rows in reverse order.** A consumer that has found its frames
+  arrive bottom-up sets the handle from `PipeWireThreadManager::copy_orientation()` to
+  `FrameTransform::VerticalFlip`, and the copy out of PipeWire's buffer, which already touches
+  every byte, writes the rows the other way round. `VideoFrame::applied()` and
+  `FrameFlags::ROWS_REVERSED` say whether a frame's rows were reversed. The handle starts as
+  `Upright`, so nothing changes until it's set.
+
 ## [0.10.3] - 2026-11-26
 
 ### Fixed

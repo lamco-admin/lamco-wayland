@@ -208,6 +208,7 @@ mod frame_pool;
 pub mod gate;
 pub mod manager;
 pub mod meta;
+pub mod orientation;
 mod pw_lifecycle;
 pub mod pw_thread;
 pub mod stream;
@@ -295,6 +296,8 @@ pub use ffi::{
 pub use format::{PixelFormat, convert_format};
 pub use frame::{DmaBufDescriptor, DmaBufPlane, FrameBuffer, FrameCallback, FrameFlags, FrameStats, VideoFrame};
 pub use gate::{FrameGate, GateSampler};
+// Orientation, in the types the other capture sources and their consumers share
+pub use lamco_frame_orientation::{Basis, FrameTransform, OrientationClaim};
 // =============================================================================
 // CRATE-LEVEL ITEMS
 // =============================================================================
@@ -302,6 +305,7 @@ use libspa::param::video::VideoFormat;
 pub use manager::{ManagerState, ManagerStats, PipeWireManager, StreamHandle};
 // Buffer metadata
 pub use meta::{BufferMeta, CropRegion, CursorMeta, DamageRect, HeaderMeta};
+pub use orientation::CopyOrientation;
 // Thread management
 pub use pw_thread::{PipeWireThreadCommand, PipeWireThreadManager};
 pub use stream::{NegotiatedFormat, PwStreamState, StreamConfig, StreamMetrics, StreamStateEvent, StreamTime};

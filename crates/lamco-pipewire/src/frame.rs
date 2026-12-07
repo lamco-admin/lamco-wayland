@@ -6,6 +6,8 @@ use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use lamco_frame_orientation::{FrameTransform, OrientationClaim};
+
 use crate::ffi::DamageRegion;
 use crate::format::PixelFormat;
 use crate::meta::BufferMeta;
@@ -168,6 +170,9 @@ impl FrameFlags {
     pub const KEYFRAME: u32 = 1 << 2;
     pub const CORRUPTED: u32 = 1 << 3;
     pub const INCOMPLETE: u32 = 1 << 4;
+    /// The copy that produced this frame wrote its rows in reverse order; see
+    /// [`CopyOrientation`](crate::orientation::CopyOrientation).
+    pub const ROWS_REVERSED: u32 = 1 << 5;
 
     pub fn new() -> Self {
         Self { bits: 0 }
@@ -215,6 +220,14 @@ impl FrameFlags {
 
     pub fn is_incomplete(&self) -> bool {
         self.bits & Self::INCOMPLETE != 0
+    }
+
+    pub fn rows_reversed(&self) -> bool {
+        self.bits & Self::ROWS_REVERSED != 0
+    }
+
+    pub fn set_rows_reversed(&mut self) {
+        self.bits |= Self::ROWS_REVERSED;
     }
 }
 
@@ -276,6 +289,26 @@ impl VideoFrame {
     /// Get the buffer transform value (0 = None, 1 = 90 CCW, 2 = 180, etc.)
     pub fn transform(&self) -> u32 {
         self.meta.transform.unwrap_or(0)
+    }
+
+    /// What the producer says about the layout of this frame's rows; see [`BufferMeta::claim`].
+    ///
+    /// It describes the rows as the producer wrote them. When the copy reversed them
+    /// ([`applied`](Self::applied)), the frame's pixels are that layout flipped top to bottom.
+    pub fn claim(&self) -> OrientationClaim {
+        self.meta.claim()
+    }
+
+    /// The row reversal this crate's copy already applied to the frame's pixels:
+    /// [`FrameTransform::VerticalFlip`] when the consumer asked for reversed rows through
+    /// [`CopyOrientation`](crate::orientation::CopyOrientation) and the copy could do it,
+    /// [`FrameTransform::Upright`] otherwise.
+    pub fn applied(&self) -> FrameTransform {
+        if self.flags.rows_reversed() {
+            FrameTransform::VerticalFlip
+        } else {
+            FrameTransform::Upright
+        }
     }
 
     /// Check if the buffer has a negative chunk stride (bottom-up GL buffer).
@@ -479,6 +512,22 @@ impl FrameStats {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_frame_reports_what_its_copy_did_to_the_rows() {
+        let mut frame = VideoFrame::new(1, 1920, 1080, 7680, PixelFormat::BGRx, 0);
+        assert_eq!(frame.applied(), FrameTransform::Upright);
+        assert_eq!(frame.claim(), OrientationClaim::Unknown);
+
+        frame.flags.set_rows_reversed();
+        assert!(frame.flags.rows_reversed());
+        assert_eq!(frame.applied(), FrameTransform::VerticalFlip);
+        // What the copy did changes nothing about what the producer said.
+        frame.meta.chunk_stride = -7680;
+        assert_eq!(frame.claim(), OrientationClaim::Declared(FrameTransform::VerticalFlip));
+        assert!(frame.is_bottom_up());
+        assert_eq!(frame.transform(), 0);
+    }
 
     #[test]
     fn test_frame_creation() {

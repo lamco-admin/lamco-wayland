@@ -116,6 +116,7 @@ use tracing::{debug, error, info, trace, warn};
 use crate::error::{PipeWireError, Result};
 use crate::format::PixelFormat;
 use crate::frame::{FrameFlags, VideoFrame};
+use crate::orientation::{CopyOrientation, RowOrder, append_rows};
 use crate::stream::{PwStreamState, StreamConfig, StreamStateEvent};
 
 /// Longest the PipeWire thread blocks in the loop before checking its command
@@ -286,6 +287,9 @@ pub struct PipeWireThreadManager {
     /// Whether streams created from now on reuse their frames' pixel buffers;
     /// see [`PipeWireThreadManager::set_frame_buffer_reuse`].
     frame_buffer_reuse: StdArc<AtomicBool>,
+    /// The row order every stream's copy writes; see
+    /// [`PipeWireThreadManager::copy_orientation`].
+    copy_orientation: CopyOrientation,
 }
 
 impl PipeWireThreadManager {
@@ -325,6 +329,8 @@ impl PipeWireThreadManager {
         let gate_for_thread = StdArc::clone(&frame_gate);
         let frame_buffer_reuse = StdArc::new(AtomicBool::new(false));
         let reuse_for_thread = StdArc::clone(&frame_buffer_reuse);
+        let copy_orientation = CopyOrientation::default();
+        let orientation_for_thread = copy_orientation.clone();
 
         // Spawn dedicated PipeWire thread
         let thread_handle = thread::Builder::new()
@@ -340,6 +346,7 @@ impl PipeWireThreadManager {
                     tags_for_thread,
                     gate_for_thread,
                     reuse_for_thread,
+                    orientation_for_thread,
                 );
             })
             .map_err(|e| PipeWireError::InitializationFailed(format!("Thread spawn failed: {}", e)))?;
@@ -358,6 +365,7 @@ impl PipeWireThreadManager {
             stream_tags,
             frame_gate,
             frame_buffer_reuse,
+            copy_orientation,
         })
     }
 
@@ -386,6 +394,20 @@ impl PipeWireThreadManager {
     /// DMA-BUF frames passed through without a copy are unaffected.
     pub fn set_frame_buffer_reuse(&self, enabled: bool) {
         self.frame_buffer_reuse.store(enabled, Ordering::Release);
+    }
+
+    /// The handle that says which way up this manager's streams write their copies.
+    ///
+    /// A consumer that has found its memory frames arrive bottom-up sets it to
+    /// [`FrameTransform::VerticalFlip`](lamco_frame_orientation::FrameTransform::VerticalFlip),
+    /// and from the next frame the copy out of PipeWire's buffer writes the rows in reverse
+    /// order, at the cost of the copy it already makes. Each frame reports what its copy did
+    /// in [`VideoFrame::applied`]. Until it is set the copy is unchanged.
+    ///
+    /// DMA-BUF frames passed through without a copy are unaffected, and so are frames from a
+    /// direct channel, which this crate doesn't copy.
+    pub fn copy_orientation(&self) -> CopyOrientation {
+        self.copy_orientation.clone()
     }
 
     /// Create a direct-channel frame source (no PipeWire thread).
@@ -537,6 +559,8 @@ impl PipeWireThreadManager {
             frame_gate: StdArc::new(parking_lot::RwLock::new(None)),
             // The direct path copies no frames, so there is nothing to reuse.
             frame_buffer_reuse: StdArc::new(AtomicBool::new(false)),
+            // Nor a copy to fold a row reversal into.
+            copy_orientation: CopyOrientation::default(),
         }
     }
 
@@ -720,6 +744,7 @@ fn run_pipewire_main_loop(
     stream_tags: StdArc<parking_lot::RwLock<crate::tags::StreamTags>>,
     frame_gate: StdArc<parking_lot::RwLock<Option<crate::gate::FrameGate>>>,
     frame_buffer_reuse: StdArc<AtomicBool>,
+    copy_orientation: CopyOrientation,
 ) {
     info!("PipeWire main loop thread started");
 
@@ -822,6 +847,7 @@ fn run_pipewire_main_loop(
                         } else {
                             0
                         },
+                        copy_orientation.clone(),
                     );
 
                     match result {
@@ -984,10 +1010,13 @@ fn frame_pixel_format(negotiated: &AtomicU32, requested: Option<PixelFormat>) ->
 /// * `fd` - File descriptor to map
 /// * `size` - Size of data to read
 /// * `offset` - Offset within the mapped region
+/// * `height` - Rows in the frame, which a reversed copy needs to find them
+/// * `order` - The order to write the rows in
 ///
 /// # Returns
 ///
-/// Nothing; the pixel data is appended to `out`, or an error is returned if mmap fails
+/// The order the rows were written in; the pixel data is appended to `out`, or an error is
+/// returned if mmap fails
 ///
 /// # Safety
 ///
@@ -995,7 +1024,14 @@ fn frame_pixel_format(negotiated: &AtomicU32, requested: Option<PixelFormat>) ->
 /// - We immediately copy data and unmap
 /// - FD is owned by PipeWire buffer (valid during callback)
 /// - No pointer aliasing (we copy, not reference)
-fn mmap_fd_buffer(fd: std::os::fd::RawFd, size: usize, offset: usize, out: &mut Vec<u8>) -> Result<()> {
+fn mmap_fd_buffer(
+    fd: std::os::fd::RawFd,
+    size: usize,
+    offset: usize,
+    height: u32,
+    order: RowOrder,
+    out: &mut Vec<u8>,
+) -> Result<RowOrder> {
     use std::os::fd::BorrowedFd;
 
     use nix::sys::mman::{MapFlags, ProtFlags, mmap, munmap};
@@ -1035,10 +1071,10 @@ fn mmap_fd_buffer(fd: std::os::fd::RawFd, size: usize, offset: usize, out: &mut 
     // SAFETY: addr is valid NonNull from successful mmap above, and
     // data_offset_in_map + size <= map_size (calculated correctly above),
     // so the slice covers mapped, readable memory that lives until the munmap below.
-    unsafe {
+    let written = unsafe {
         let src_ptr = (addr.as_ptr() as *const u8).add(data_offset_in_map);
-        out.extend_from_slice(std::slice::from_raw_parts(src_ptr, size));
-    }
+        append_rows(std::slice::from_raw_parts(src_ptr, size), height, order, out)
+    };
 
     // Unmap immediately after copying (no dangling pointers)
     // SAFETY: addr and map_size are from the successful mmap above.
@@ -1048,20 +1084,23 @@ fn mmap_fd_buffer(fd: std::os::fd::RawFd, size: usize, offset: usize, out: &mut 
     }
 
     trace!("mmap successful: extracted {} bytes", size);
-    Ok(())
+    Ok(written)
 }
 
 /// DMA-BUF mmap with caching for the standard (non-passthrough) path.
 ///
 /// Uses the per-stream DmaBuf mmap cache to avoid repeated mmap syscalls
-/// for the same FD. Appends the copied pixel data to `out` and returns whether it could.
+/// for the same FD. Appends the copied pixel data to `out` and returns the order its rows
+/// were written in, or `None` if it couldn't map the buffer.
 fn mmap_dmabuf_into(
     fd: std::os::fd::RawFd,
     size: usize,
     offset: usize,
     cache: &DmaBufCache,
+    height: u32,
+    order: RowOrder,
     out: &mut Vec<u8>,
-) -> bool {
+) -> Option<RowOrder> {
     use std::os::fd::BorrowedFd;
 
     use nix::sys::mman::{MapFlags, ProtFlags, mmap, munmap};
@@ -1160,10 +1199,10 @@ fn mmap_dmabuf_into(
 
         // SAFETY: mapped_ptr is valid from successful mmap or cache, and the
         // mapping covers offset + size (the cache check above remaps a short one).
-        unsafe {
+        let written = unsafe {
             let src_ptr = (mapped_ptr.0.as_ptr() as *const u8).add(offset);
-            out.extend_from_slice(std::slice::from_raw_parts(src_ptr, size));
-        }
+            append_rows(std::slice::from_raw_parts(src_ptr, size), height, order, out)
+        };
 
         let sync_end = DmaBufSync {
             flags: DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ,
@@ -1174,10 +1213,10 @@ fn mmap_dmabuf_into(
         }
 
         trace!("DMA-BUF: extracted {} bytes from mapping", size);
-        true
+        Some(written)
     } else {
         warn!("Failed to get DMA-BUF mapping for FD={}", fd);
-        false
+        None
     }
 }
 
@@ -1197,6 +1236,7 @@ fn create_stream_on_thread(
     stream_tags: StdArc<parking_lot::RwLock<crate::tags::StreamTags>>,
     frame_gate: Option<crate::gate::FrameGate>,
     frame_pool_capacity: usize,
+    copy_orientation: CopyOrientation,
 ) -> Result<ManagedStream> {
     // Built up front (pure function of config, no PipeWire object dependency)
     // so the offered-format summary is available to capture into the
@@ -1692,6 +1732,12 @@ fn create_stream_on_thread(
                         chunk_stride
                     );
 
+                    // The copy writes the rows in the order the consumer asked for, read once
+                    // per frame so that one frame is never part one way and part the other.
+                    let copy_height = proc_neg_height.load(Ordering::Acquire);
+                    let copy_order = copy_orientation.row_order();
+                    let rows_written = std::cell::Cell::new(RowOrder::AsStored);
+
                     // Each copy goes into a buffer from the stream's pool (see frame_pool).
                     let pixel_data: Option<StdArc<Vec<u8>>> = match data_type {
                         // MemPtr: Direct memory access via data.data()
@@ -1700,7 +1746,12 @@ fn create_stream_on_thread(
                                 if offset + size <= mapped_data.len() {
                                     trace!("MemPtr buffer: copying {} bytes (offset={})", size, offset);
                                     frame_pool.borrow_mut().filled(|out| {
-                                        out.extend_from_slice(&mapped_data[offset..offset + size]);
+                                        rows_written.set(append_rows(
+                                            &mapped_data[offset..offset + size],
+                                            copy_height,
+                                            copy_order,
+                                            out,
+                                        ));
                                         true
                                     })
                                 } else {
@@ -1746,11 +1797,16 @@ fn create_stream_on_thread(
                                         }
                                     }
                                     trace!("MemFd buffer: manual mmap (FD={}, size={}, offset={})", fd, size, offset);
-                                    frame_pool.borrow_mut().filled(|out| match mmap_fd_buffer(fd, size, offset, out) {
-                                        Ok(()) => true,
-                                        Err(e) => {
-                                            warn!("Failed to mmap MemFd buffer: {}", e);
-                                            false
+                                    frame_pool.borrow_mut().filled(|out| {
+                                        match mmap_fd_buffer(fd, size, offset, copy_height, copy_order, out) {
+                                            Ok(written) => {
+                                                rows_written.set(written);
+                                                true
+                                            }
+                                            Err(e) => {
+                                                warn!("Failed to mmap MemFd buffer: {}", e);
+                                                false
+                                            }
                                         }
                                     })
                                 }
@@ -1802,9 +1858,19 @@ fn create_stream_on_thread(
                                         );
                                     }
                                 }
-                                frame_pool
-                                    .borrow_mut()
-                                    .filled(|out| mmap_dmabuf_into(fd, size, offset, &dmabuf_cache_for_process, out))
+                                frame_pool.borrow_mut().filled(|out| {
+                                    mmap_dmabuf_into(
+                                        fd,
+                                        size,
+                                        offset,
+                                        &dmabuf_cache_for_process,
+                                        copy_height,
+                                        copy_order,
+                                        out,
+                                    )
+                                    .map(|written| rows_written.set(written))
+                                    .is_some()
+                                })
                             };
                             if fd >= 0 {
                                 if size == 0 {
@@ -1929,7 +1995,12 @@ fn create_stream_on_thread(
                                         size
                                     );
                                     frame_pool.borrow_mut().filled(|out| {
-                                        out.extend_from_slice(&mapped_data[offset..offset + size]);
+                                        rows_written.set(append_rows(
+                                            &mapped_data[offset..offset + size],
+                                            copy_height,
+                                            copy_order,
+                                            out,
+                                        ));
                                         true
                                     })
                                 } else {
@@ -2086,6 +2157,9 @@ fn create_stream_on_thread(
                         let mut flags = FrameFlags::new();
                         if chunk_corrupted {
                             flags.set_corrupted();
+                        }
+                        if rows_written.get() == RowOrder::Reversed {
+                            flags.set_rows_reversed();
                         }
 
                         let frame = VideoFrame {
@@ -2620,5 +2694,91 @@ mod tests {
     fn test_thread_manager_creation() {
         // Cannot test without valid FD from portal
         // Full tests require integration testing with actual portal
+    }
+
+    /// A file of `height` rows, each filled with its row number, to map the way a MemFd buffer is.
+    fn file_of_rows(height: u8, stride: usize) -> std::fs::File {
+        use std::io::Write;
+
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "lamco-pipewire-rows-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let mut file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .expect("a file in the temporary directory");
+        std::fs::remove_file(&path).expect("the file was just made");
+        for row in 0..height {
+            file.write_all(&vec![row; stride]).expect("a row written");
+        }
+        file
+    }
+
+    #[test]
+    fn a_memfd_copy_as_stored_is_the_buffer_unchanged() {
+        use std::os::fd::AsRawFd;
+
+        let file = file_of_rows(6, 64);
+        let mut out = Vec::new();
+        let written =
+            mmap_fd_buffer(file.as_raw_fd(), 6 * 64, 0, 6, RowOrder::AsStored, &mut out).expect("the file maps");
+        assert_eq!(written, RowOrder::AsStored);
+        let expected: Vec<u8> = (0..6u8).flat_map(|row| std::iter::repeat_n(row, 64)).collect();
+        assert_eq!(out, expected);
+    }
+
+    #[test]
+    fn a_reversed_memfd_copy_is_the_buffer_flipped_top_to_bottom() {
+        use std::os::fd::AsRawFd;
+
+        let file = file_of_rows(6, 64);
+        let mut out = Vec::new();
+        let written =
+            mmap_fd_buffer(file.as_raw_fd(), 6 * 64, 0, 6, RowOrder::Reversed, &mut out).expect("the file maps");
+        assert_eq!(written, RowOrder::Reversed);
+        let expected: Vec<u8> = (0..6u8).rev().flat_map(|row| std::iter::repeat_n(row, 64)).collect();
+        assert_eq!(out, expected);
+    }
+
+    #[test]
+    fn a_reversed_dmabuf_copy_is_the_buffer_flipped_top_to_bottom() {
+        use std::os::fd::AsRawFd;
+
+        // The sync ioctl fails on a plain file and is ignored, as it is on any
+        // buffer that isn't a DMA-BUF; the copy is what this checks.
+        let file = file_of_rows(6, 64);
+        let cache: DmaBufCache = StdArc::new(parking_lot::Mutex::new(HashMap::new()));
+        let mut stored = Vec::new();
+        let mut reversed = Vec::new();
+        assert_eq!(
+            mmap_dmabuf_into(file.as_raw_fd(), 6 * 64, 0, &cache, 6, RowOrder::AsStored, &mut stored),
+            Some(RowOrder::AsStored)
+        );
+        assert_eq!(
+            mmap_dmabuf_into(
+                file.as_raw_fd(),
+                6 * 64,
+                0,
+                &cache,
+                6,
+                RowOrder::Reversed,
+                &mut reversed
+            ),
+            Some(RowOrder::Reversed)
+        );
+        let flipped: Vec<u8> = stored.as_chunks::<64>().0.iter().rev().flatten().copied().collect();
+        assert_eq!(reversed, flipped);
+        for (_, (mapping, size)) in cache.lock().drain() {
+            // SAFETY: the mapping and its size were recorded when the mmap above succeeded,
+            // and nothing reads it after this.
+            unsafe {
+                let _ = nix::sys::mman::munmap(mapping.0, size);
+            }
+        }
     }
 }

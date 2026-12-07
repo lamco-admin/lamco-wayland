@@ -147,6 +147,10 @@ should_implement_trait = "allow"
 # DEPENDENCIES
 # ============================================================================
 [dependencies]
+# What a source claims about its rows, and the eight transforms, as the types
+# its consumers and the other capture sources share
+lamco-frame-orientation = { path = "../lamco-frame-orientation", version = "0.1.0" }
+
 # PipeWire bindings
 # pipewire v0_3_33: PropertyFlags::DONT_FIXATE for DmaBuf modifier negotiation.
 # pipewire v0_3_57: unlocks Stream::time()'s pw_stream_get_time_n() path plus

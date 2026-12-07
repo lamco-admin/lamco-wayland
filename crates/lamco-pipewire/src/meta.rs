@@ -12,6 +12,7 @@
 //! ([`Buffer::find_meta`]) rather than raw `libspa_sys` pointer access, so
 //! this module contains no `unsafe` code.
 
+use lamco_frame_orientation::{FrameTransform, OrientationClaim};
 use libspa::buffer::meta::{MetaCursor, MetaHeader, MetaVideoCrop, MetaVideoDamage, MetaVideoTransform};
 use pipewire::buffer::Buffer;
 use tracing::{debug, trace};
@@ -79,6 +80,27 @@ pub struct BufferMeta {
     /// lost. Mutter's has no pixels, so its frame comes with an empty buffer,
     /// and `VideoFrame::is_valid()` is false for it as for any corrupted frame.
     pub cursor_only_update: bool,
+}
+
+impl BufferMeta {
+    /// What the producer says about the layout of this buffer's rows.
+    ///
+    /// Transform metadata is a statement, and a transform of 0 states that the rows are
+    /// upright. Without it a negative chunk stride states that they run bottom-up. With
+    /// neither the producer has said nothing, which is [`OrientationClaim::Unknown`] and not
+    /// a claim of upright: KWin delivers bottom-up memory buffers with no transform and a
+    /// positive stride whenever it composites with OpenGL ES (6.0 to 6.7).
+    ///
+    /// A transform value outside the eight that `wl_output` defines states nothing.
+    pub fn claim(&self) -> OrientationClaim {
+        if let Some(stated) = self.transform.and_then(FrameTransform::from_wl_code) {
+            OrientationClaim::Declared(stated)
+        } else if self.transform.is_none() && self.chunk_stride < 0 {
+            OrientationClaim::Declared(FrameTransform::VerticalFlip)
+        } else {
+            OrientationClaim::Unknown
+        }
+    }
 }
 
 /// Timing and health metadata from SPA_META_Header.
@@ -311,3 +333,62 @@ pub fn extract_buffer_meta(buffer: &Buffer<'_>) -> BufferMeta {
 /// collapsing to one bounding box, KWin up to 16; requesting a range up to this
 /// lets each producer use its own limit (see `request_buffer_metadata`).
 pub const MAX_DAMAGE_REGIONS: usize = 32;
+
+#[cfg(test)]
+mod claim_tests {
+    use super::*;
+
+    fn meta(transform: Option<u32>, chunk_stride: i32) -> BufferMeta {
+        BufferMeta {
+            transform,
+            chunk_stride,
+            ..BufferMeta::default()
+        }
+    }
+
+    #[test]
+    fn transform_metadata_is_a_declared_layout() {
+        for transform in FrameTransform::ALL {
+            assert_eq!(
+                meta(Some(transform.wl_code()), 7680).claim(),
+                OrientationClaim::Declared(transform)
+            );
+        }
+    }
+
+    #[test]
+    fn a_transform_of_zero_is_a_statement_and_its_absence_is_not() {
+        assert_eq!(
+            meta(Some(0), 7680).claim(),
+            OrientationClaim::Declared(FrameTransform::Upright)
+        );
+        assert_eq!(meta(None, 7680).claim(), OrientationClaim::Unknown);
+        assert_eq!(BufferMeta::default().claim(), OrientationClaim::Unknown);
+    }
+
+    #[test]
+    fn a_negative_stride_without_a_transform_declares_bottom_up_rows() {
+        assert_eq!(
+            meta(None, -7680).claim(),
+            OrientationClaim::Declared(FrameTransform::VerticalFlip)
+        );
+    }
+
+    #[test]
+    fn a_stated_transform_outranks_the_stride() {
+        assert_eq!(
+            meta(Some(0), -7680).claim(),
+            OrientationClaim::Declared(FrameTransform::Upright)
+        );
+        assert_eq!(
+            meta(Some(2), -7680).claim(),
+            OrientationClaim::Declared(FrameTransform::Turned180)
+        );
+    }
+
+    #[test]
+    fn a_transform_value_out_of_range_states_nothing() {
+        assert_eq!(meta(Some(8), 7680).claim(), OrientationClaim::Unknown);
+        assert_eq!(meta(Some(u32::MAX), -7680).claim(), OrientationClaim::Unknown);
+    }
+}
