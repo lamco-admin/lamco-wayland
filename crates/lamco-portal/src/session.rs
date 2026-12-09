@@ -284,7 +284,8 @@ mod tests {
         use std::collections::HashMap;
 
         use zbus::Variant;
-        use zbus::wire::{LE, serialized::Context, to_bytes};
+        use zbus::wire::serialized::Context;
+        use zbus::wire::{LE, to_bytes};
 
         // One entry of the Start response's `streams`, in its wire form `(ua{sv})`
         let decode = |reported: Option<u32>| {
