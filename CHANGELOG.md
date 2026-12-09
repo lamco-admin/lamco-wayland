@@ -5,6 +5,22 @@ All notable changes to the lamco-wayland workspace will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-12-08
+
+### Added
+- **lamco-portal 0.6.0:** `SourceType::from_portal` reads the type `ashpd` reports for a stream,
+  for code that starts its own portal session.
+
+### Changed
+- **Breaking: lamco-portal 0.6.0.** `SourceType` has a new variant, `Unknown`, and is
+  `#[non_exhaustive]`, so a `match` on it outside the crate needs a wildcard arm.
+- `lamco-wayland` 0.13 is a new line, not semver-compatible with 0.12; 0.12.0 is the last 0.12.x.
+  `lamco-pipewire`, `lamco-video` and `lamco-frame-orientation` are unchanged.
+
+### Fixed
+- **lamco-portal 0.6.0:** A stream's source type is the one the portal reported. Every stream was
+  reported as a monitor, also a window or a virtual monitor the user picked.
+
 ## [0.12.0] - 2026-12-06
 
 ### Added

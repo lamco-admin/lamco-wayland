@@ -13,7 +13,8 @@ expose. Pick the line that matches your target environment.
 
 | Line | `lamco-pipewire` | `lamco-wayland` (meta) | `lamco-video` | `lamco-portal` | PipeWire/SPA bindings | Metadata path | System libpipewire floor |
 |---|---|---|---|---|---|---|---|
-| **0.12.x (current)** | **0.11.0** | **0.12.0** | **0.7.0** | **0.5.4** | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | **0.3.62** (targeting by serial: 0.3.64, which a portal sending one already has) |
+| **0.13.x (current)** | **0.11.0** | **0.13.0** | **0.7.0** | **0.6.0** | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | **0.3.62** (targeting by serial: 0.3.64, which a portal sending one already has) |
+| 0.12.x (superseded) | 0.11.0 | 0.12.0 | 0.7.0 | 0.5.4 | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | 0.3.62 |
 | 0.11.x (superseded) | 0.10.3 | 0.11.5 | 0.6.2 | 0.5.4 | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | 0.3.62 |
 | 0.10.x (superseded) | 0.9.0 | 0.10.2 | 0.5.0 | 0.5.2 | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | 0.3.62 |
 | 0.9.x (superseded) | 0.8.7 | 0.9.1 | 0.4.1 | 0.5.0 | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | 0.3.62 |
@@ -26,7 +27,7 @@ MSRV for the current line is **Rust 1.95** (edition 2024) for `lamco-pipewire`
 (from 0.10.2), `lamco-video` (from 0.6.2) and `lamco-wayland` (from 0.11.4), and
 **Rust 1.89** for `lamco-portal`. Each crate asks for what its dependencies need:
 PipeWire 0.10 itself only requires Rust 1.80, parking_lot 0.13 requires 1.95, and
-zbus 6 and ashpd 0.14, which `lamco-portal` 0.5 uses, require 1.89. On an older
+zbus 6 and ashpd 0.14, which `lamco-portal` 0.5 and 0.6 use, require 1.89. On an older
 toolchain, `lamco-pipewire` 0.10.1, `lamco-video` 0.6.1 and `lamco-wayland` 0.11.3
 are the last releases that build on Rust 1.89. `lamco-frame-orientation`, which
 `lamco-pipewire` uses from 0.11.0 and `lamco-wayland` re-exports from 0.12.0, has
@@ -40,7 +41,7 @@ no dependencies and builds on Rust 1.89.
   exposes the **real cursor image** (`CursorMeta::bitmap`), a **virtual
   microphone source** (`spawn_virtual_microphone`, new in 0.7.0, streaming correctly since 0.8.0), and it
   tracks the current dependency set (`nix` 0.31; the meta line pulls `ashpd`
-  0.14 / `zbus` 6 through `lamco-portal` 0.5.0). It requires the system
+  0.14 / `zbus` 6 through `lamco-portal` 0.6.0). It requires the system
   **libpipewire ≥ 0.3.62** (released 2022 — present on every currently-supported
   Linux distribution).
 
@@ -156,7 +157,7 @@ See [`../CHANGELOG.md`](../CHANGELOG.md) for the complete per-version history.
 # Current line (recommended for new code)
 lamco-pipewire = "0.11"
 # or the whole stack:
-lamco-wayland  = "0.12"
+lamco-wayland  = "0.13"
 
 # Frozen low-floor line, for older/minimal libpipewire environments
 lamco-pipewire = "0.5"
@@ -164,7 +165,7 @@ lamco-wayland  = "0.5"
 ```
 
 Cargo's caret ranges keep you on the chosen line: `lamco-pipewire = "0.11"` resolves to
-the latest `0.11.z`, `lamco-wayland = "0.12"` to the latest `0.12.z`, and `"0.5"` to the
+the latest `0.11.z`, `lamco-wayland = "0.13"` to the latest `0.13.z`, and `"0.5"` to the
 latest `0.5.z` (frozen at 0.5.13/0.5.12).
 The two lines are **not** semver-compatible with each other, so pin to one
 line deliberately.

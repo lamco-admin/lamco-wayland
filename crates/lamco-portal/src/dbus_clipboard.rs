@@ -11,7 +11,7 @@
 //!
 //! ```toml
 //! [dependencies]
-//! lamco-portal = { version = "0.1", features = ["dbus-clipboard"] }
+//! lamco-portal = { version = "0.6", features = ["dbus-clipboard"] }
 //! ```
 //!
 //! # D-Bus Interface

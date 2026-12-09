@@ -5,11 +5,15 @@ All notable changes to lamco-portal will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.6.0] - 2026-12-08
+
+### Added
+- `SourceType::from_portal` reads the type `ashpd` reports for a stream, for code that starts its
+  own portal session and takes the streams from it.
 
 ### Changed
-- **Breaking:** `SourceType` has a new variant, `Unknown`, so an exhaustive `match` on it needs
-  another arm.
+- **Breaking:** `SourceType` has a new variant, `Unknown`, and is `#[non_exhaustive]`, so a `match`
+  on it outside the crate needs a wildcard arm. Later variants won't be breaking.
 
 ### Fixed
 - `StreamInfo::source_type` is the type the portal reported for the stream (the `source_type`

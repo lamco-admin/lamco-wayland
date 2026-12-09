@@ -16,16 +16,16 @@
 //!
 //! ```toml
 //! # Use everything (default)
-//! lamco-wayland = "0.12"
+//! lamco-wayland = "0.13"
 //!
 //! # Portal only
-//! lamco-wayland = { version = "0.12", default-features = false, features = ["portal"] }
+//! lamco-wayland = { version = "0.13", default-features = false, features = ["portal"] }
 //!
 //! # Portal + PipeWire
-//! lamco-wayland = { version = "0.12", default-features = false, features = ["portal", "pipewire"] }
+//! lamco-wayland = { version = "0.13", default-features = false, features = ["portal", "pipewire"] }
 //!
 //! # All features including sub-crate features
-//! lamco-wayland = { version = "0.12", features = ["full"] }
+//! lamco-wayland = { version = "0.13", features = ["full"] }
 //! ```
 //!
 //! | Feature | Default | Description |

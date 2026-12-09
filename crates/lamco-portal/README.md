@@ -38,7 +38,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-lamco-portal = "0.5"
+lamco-portal = "0.6"
 tokio = { version = "1", features = ["full"] }
 ```
 
@@ -80,13 +80,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```toml
 [dependencies]
 # Default - basic portal functionality
-lamco-portal = "0.5"
+lamco-portal = "0.6"
 
 # With D-Bus clipboard bridge for GNOME (SelectionOwnerChanged workaround)
-lamco-portal = { version = "0.5", features = ["dbus-clipboard"] }
+lamco-portal = { version = "0.6", features = ["dbus-clipboard"] }
 
 # With ClipboardSink trait for lamco-clipboard-core integration
-lamco-portal = { version = "0.5", features = ["clipboard-sink"] }
+lamco-portal = { version = "0.6", features = ["clipboard-sink"] }
 ```
 
 | Feature | Description |
