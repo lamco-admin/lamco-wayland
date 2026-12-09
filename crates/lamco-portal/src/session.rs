@@ -35,6 +35,7 @@ pub struct StreamInfo {
 
 /// Source type for streams
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SourceType {
     /// An existing monitor
     Monitor,
@@ -48,7 +49,12 @@ pub enum SourceType {
 }
 
 impl SourceType {
-    pub(crate) fn from_portal(reported: Option<ashpd::desktop::screencast::SourceType>) -> Self {
+    /// Reads the type a portal reported for a stream, for code that starts its
+    /// own `ashpd` session and takes the streams from it
+    ///
+    /// Pass what `ashpd::desktop::screencast::Stream::source_type` returns.
+    #[must_use]
+    pub fn from_portal(reported: Option<ashpd::desktop::screencast::SourceType>) -> Self {
         use ashpd::desktop::screencast::SourceType as Reported;
 
         match reported {
