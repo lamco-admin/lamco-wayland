@@ -71,7 +71,7 @@ impl ScreenCastManager {
                         size.0.max(0).try_into().unwrap_or(0),
                         size.1.max(0).try_into().unwrap_or(0),
                     ),
-                    source_type: super::session::SourceType::Monitor,
+                    source_type: super::session::SourceType::from_portal(stream.source_type()),
                     mapping_id: stream.mapping_id().map(str::to_owned),
                     pipewire_serial: stream.pipewire_serial(),
                 }

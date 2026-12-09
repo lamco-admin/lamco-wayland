@@ -18,7 +18,7 @@ pub struct StreamInfo {
     /// Stream size
     pub size: (u32, u32),
 
-    /// Source type (monitor, window, etc.)
+    /// What the stream captures, as the portal reported it
     pub source_type: SourceType,
 
     /// Correlates this stream to the EIS absolute-pointer/touch device for
@@ -36,9 +36,28 @@ pub struct StreamInfo {
 /// Source type for streams
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceType {
+    /// An existing monitor
     Monitor,
+    /// An application window
     Window,
+    /// A virtual monitor
     Virtual,
+    /// The portal reported no type (the `source_type` stream property came with
+    /// ScreenCast interface version 3), or one this crate doesn't know
+    Unknown,
+}
+
+impl SourceType {
+    pub(crate) fn from_portal(reported: Option<ashpd::desktop::screencast::SourceType>) -> Self {
+        use ashpd::desktop::screencast::SourceType as Reported;
+
+        match reported {
+            Some(Reported::MONITOR) => Self::Monitor,
+            Some(Reported::WINDOW) => Self::Window,
+            Some(Reported::VIRTUAL) => Self::Virtual,
+            _ => Self::Unknown,
+        }
+    }
 }
 
 /// Handle to an active portal session
@@ -252,6 +271,31 @@ mod tests {
         assert!(matches!(SourceType::Monitor, SourceType::Monitor));
         assert!(matches!(SourceType::Window, SourceType::Window));
         assert!(matches!(SourceType::Virtual, SourceType::Virtual));
+    }
+
+    #[test]
+    fn source_type_is_what_the_portal_reports() {
+        use std::collections::HashMap;
+
+        use zbus::Variant;
+        use zbus::wire::{LE, serialized::Context, to_bytes};
+
+        // One entry of the Start response's `streams`, in its wire form `(ua{sv})`
+        let decode = |reported: Option<u32>| {
+            let mut properties = HashMap::<&str, Variant<'_>>::new();
+            if let Some(value) = reported {
+                properties.insert("source_type", Variant::from(value));
+            }
+            let bytes = to_bytes(Context::new(LE, 0), &(42_u32, properties)).unwrap();
+            let (stream, _) = bytes.deserialize::<ashpd::desktop::screencast::Stream>().unwrap();
+            SourceType::from_portal(stream.source_type())
+        };
+
+        assert_eq!(decode(Some(1)), SourceType::Monitor);
+        assert_eq!(decode(Some(2)), SourceType::Window);
+        assert_eq!(decode(Some(4)), SourceType::Virtual);
+        assert_eq!(decode(None), SourceType::Unknown);
+        assert_eq!(decode(Some(8)), SourceType::Unknown);
     }
 
     // Note: PortalSessionHandle::new() requires an actual ashpd::Session which

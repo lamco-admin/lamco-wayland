@@ -157,10 +157,11 @@ impl RemoteDesktopManager {
                 let size = stream.size().unwrap_or((0, 0));
                 let position = stream.position().unwrap_or((0, 0));
                 let mapping_id = stream.mapping_id().map(str::to_owned);
+                let source_type = super::session::SourceType::from_portal(stream.source_type());
 
                 info!(
-                    "Portal provided stream: node_id={}, size=({}, {}), position=({}, {}), mapping_id={:?}",
-                    node_id, size.0, size.1, position.0, position.1, mapping_id
+                    "Portal provided stream: node_id={}, size=({}, {}), position=({}, {}), source_type={:?}, mapping_id={:?}",
+                    node_id, size.0, size.1, position.0, position.1, source_type, mapping_id
                 );
 
                 StreamInfo {
@@ -170,7 +171,7 @@ impl RemoteDesktopManager {
                         size.0.max(0).try_into().unwrap_or(0),
                         size.1.max(0).try_into().unwrap_or(0),
                     ),
-                    source_type: super::session::SourceType::Monitor,
+                    source_type,
                     mapping_id,
                     pipewire_serial: stream.pipewire_serial(),
                 }
