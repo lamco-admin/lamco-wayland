@@ -45,6 +45,7 @@ exclude = [
     "/PUBLICATION-*.md",
     "/.cargo/",
     "/.gitignore",
+    "/.githooks/",
     "/about.hbs",
     "/about.toml",
     "/deny.toml",
