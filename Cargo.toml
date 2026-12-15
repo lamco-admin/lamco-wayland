@@ -3,7 +3,7 @@
 # PACKAGE IDENTITY
 # ============================================================================
 name = "lamco-wayland"
-version = "0.13.0"
+version = "0.13.1"
 
 # ============================================================================
 # PACKAGE CONFIGURATION (inherited from workspace)
@@ -104,8 +104,8 @@ workspace = true
 # ============================================================================
 # NOTE: For local development, use path dependencies. For publishing, switch to version only.
 [dependencies]
-lamco-portal = { version = "0.6.0", path = "crates/lamco-portal", optional = true }
-lamco-pipewire = { version = "0.11.0", path = "crates/lamco-pipewire", optional = true }
+lamco-portal = { version = "0.6.1", path = "crates/lamco-portal", optional = true }
+lamco-pipewire = { version = "0.11.1", path = "crates/lamco-pipewire", optional = true }
 lamco-video = { version = "0.7.0", path = "crates/lamco-video", optional = true }
 lamco-frame-orientation = { version = "0.1.0", path = "crates/lamco-frame-orientation", optional = true }
 

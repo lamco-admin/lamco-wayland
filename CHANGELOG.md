@@ -5,12 +5,20 @@ All notable changes to the lamco-wayland workspace will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.13.1] - 2026-12-15
+
+### Added
+- **lamco-pipewire 0.11.1:** A frame from a direct channel can carry the compositor's presentation
+  time (`RawFrameData::presentation_time`) and the pointer (`RawFrameData::cursor` and
+  `cursor_only`). `nix` is now built with its `time` feature.
 
 ### Fixed
-- **lamco-portal:** `write_selection_data` sends clipboard data larger than the pipe holds. GNOME's
+- **lamco-pipewire 0.11.1:** A direct frame's `pts` is the source's presentation time, or the frame's
+  arrival on `CLOCK_MONOTONIC` when the source gives none. The adapter made it up as the frame count
+  times 33.3 ms.
+- **lamco-portal 0.6.1:** `write_selection_data` sends clipboard data larger than the pipe holds. GNOME's
   pipe is non-blocking, so the write failed with `EAGAIN` once it was full.
-- **lamco-portal:** The restore token is no longer written to the debug log. It's a persistent grant
+- **lamco-portal 0.6.1:** The restore token is no longer written to the debug log. It's a persistent grant
   to capture the screen without asking, so only its length is logged now.
 
 ## [0.13.0] - 2026-12-08

@@ -5,9 +5,11 @@ All notable changes to lamco-pipewire will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.11.1] - 2026-12-15
 
 ### Added
+- `nix` is built with its `time` feature, for the arrival time of a direct frame. A packager that
+  builds against a system `nix` needs that feature enabled.
 - **A frame from a direct channel can carry its presentation time.**
   `RawFrameData::presentation_time` is the time the source's compositor gave, on
   `CLOCK_MONOTONIC`.
