@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **lamco-pipewire:** `supported_formats()` returns the four formats a stream offers (`BGRx`, `BGRA`,
+  `RGBx`, `RGBA`), not the nine it listed before.
 - **lamco-pipewire:** `convert_format` honors the source and destination strides for NV12 and I420.
   `BitmapConverter` in `lamco-video` passes a 64-byte-aligned destination stride, and the rows of an
   NV12 or I420 frame came out misplaced whenever that wasn't `width * 4`.

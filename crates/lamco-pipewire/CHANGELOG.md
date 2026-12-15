@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **`supported_formats()` lists what a stream offers.** It listed nine formats, and the stream's
+  format list has only `BGRx`, `BGRA`, `RGBx` and `RGBA`, so a caller was told about formats no
+  capture delivers. It returns those four now, in the stream's order of preference. `PixelFormat`
+  and `convert_format` are unchanged, and no format is added to the negotiation.
 - **`convert_format` honors strides for NV12 and I420.** It read the planes as packed and wrote the
   BGRA rows at `width * 4`, so the rows came out in the wrong place whenever the source rows were
   padded or the destination stride (`lamco-video` aligns it to 64 bytes) was not `width * 4`. The

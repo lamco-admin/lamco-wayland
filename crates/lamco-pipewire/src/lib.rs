@@ -351,13 +351,18 @@ pub fn deinit() {
     pw_lifecycle::release();
 }
 
-/// Get supported video formats in order of preference
+/// The pixel formats a stream offers to the compositor, in order of preference
 ///
-/// Returns formats ordered by preference for screen capture:
-/// 1. BGRx/BGRA - Common for desktop compositors
-/// 2. RGBx/RGBA - Alternative RGB formats
-/// 3. RGB/BGR - 24-bit formats (less common)
-/// 4. NV12/YUY2/I420 - YUV formats (compressed, require conversion)
+/// These are the formats `PipeWireThreadManager` puts in the format list of its stream, so one of them
+/// is what a frame arrives in:
+/// 1. `BGRx`: the preferred one, with no alpha channel to carry
+/// 2. `BGRA`
+/// 3. `RGBx`
+/// 4. `RGBA`
+///
+/// [`PixelFormat`] names more formats (`RGB`, `BGR`, `GRAY8`, `NV12`, `YUY2`, `I420`) and
+/// [`convert_format`] converts some of them, for a producer that hands such frames to a direct channel.
+/// A stream doesn't offer them, so no capture delivers one.
 #[must_use]
 pub fn supported_formats() -> Vec<VideoFormat> {
     vec![
@@ -365,11 +370,6 @@ pub fn supported_formats() -> Vec<VideoFormat> {
         VideoFormat::BGRA, // Common format with alpha
         VideoFormat::RGBx, // Alternative without alpha
         VideoFormat::RGBA, // Alternative with alpha
-        VideoFormat::RGB,  // 24-bit fallback
-        VideoFormat::BGR,  // 24-bit fallback
-        VideoFormat::NV12, // YUV 4:2:0 (compressed)
-        VideoFormat::YUY2, // YUV 4:2:2 (compressed)
-        VideoFormat::I420, // YUV 4:2:0 planar
     ]
 }
 
@@ -442,8 +442,48 @@ mod tests {
     #[test]
     fn test_supported_formats() {
         let formats = supported_formats();
-        assert!(!formats.is_empty());
         assert_eq!(formats[0], VideoFormat::BGRx);
+    }
+
+    /// The list says what the stream offers and nothing else: Every format in it is one the stream's
+    /// format pods carry, and every format those pods carry is in it.
+    #[test]
+    fn test_supported_formats_are_the_ones_the_stream_offers() {
+        // The VideoFormat property of a pod runs from its name to the next property.
+        let pods: Vec<std::collections::BTreeSet<String>> = include_str!("pw_thread.rs")
+            .split("FormatProperties::VideoFormat,")
+            .skip(1)
+            .map(|rest| {
+                rest.split("property!(")
+                    .next()
+                    .unwrap_or_default()
+                    .split("VideoFormat::")
+                    .skip(1)
+                    .map(|name| name.chars().take_while(|c| c.is_alphanumeric()).collect())
+                    .collect()
+            })
+            .collect();
+        assert_eq!(pods.len(), 2, "expected the two format pods in pw_thread.rs");
+
+        let listed: std::collections::BTreeSet<String> = supported_formats()
+            .iter()
+            .map(|f| format!("{f:?}").trim_start_matches("VideoFormat::").to_string())
+            .collect();
+        for pod in pods {
+            assert_eq!(pod, listed, "a stream's format pod and supported_formats() differ");
+        }
+    }
+
+    /// Every format listed converts to a BGRx picture, so a caller can use any of them.
+    #[test]
+    fn test_supported_formats_convert_to_bgrx() {
+        for format in supported_formats() {
+            let pixel_format = PixelFormat::from_spa(format).expect("a listed format has a PixelFormat");
+            let src = vec![0u8; 4 * 2 * 2];
+            let mut dst = vec![0u8; 4 * 2 * 2];
+            let converted = convert_format(&src, &mut dst, pixel_format, PixelFormat::BGRx, 2, 2, 8, 8);
+            assert!(converted.is_ok(), "{format:?} doesn't convert: {converted:?}");
+        }
     }
 
     #[test]
