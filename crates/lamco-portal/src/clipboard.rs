@@ -285,8 +285,6 @@ impl ClipboardManager {
         serial: u32,
         data: Vec<u8>,
     ) -> crate::Result<()> {
-        use tokio::io::AsyncWriteExt;
-
         debug!("Writing {} bytes to Portal clipboard (serial {})", data.len(), serial);
 
         let fd = self
@@ -295,24 +293,23 @@ impl ClipboardManager {
             .await
             .map_err(|e| crate::PortalError::clipboard(format!("Failed to get SelectionWrite fd: {}", e)))?;
         let std_fd: std::os::fd::OwnedFd = fd.into();
-        let std_file = std::fs::File::from(std_fd);
-        let mut file = tokio::fs::File::from_std(std_file);
+        let mut file = std::fs::File::from(std_fd);
+        let length = data.len();
+        let written = tokio::task::spawn_blocking(move || write_as_taken(&mut file, &data))
+            .await
+            .map_err(|e| crate::PortalError::clipboard(format!("Clipboard write task failed: {}", e)))?;
 
-        match file.write_all(&data).await {
+        match written {
             Ok(()) => {
-                file.flush().await?;
-                drop(file);
-
                 self.clipboard
                     .selection_write_done(session, serial, true)
                     .await
                     .map_err(|e| crate::PortalError::clipboard(format!("Failed to notify write completion: {}", e)))?;
 
-                info!("Wrote {} bytes to Portal clipboard (serial {})", data.len(), serial);
+                info!("Wrote {} bytes to Portal clipboard (serial {})", length, serial);
                 Ok(())
             }
             Err(e) => {
-                drop(file);
                 let _ = self.clipboard.selection_write_done(session, serial, false).await;
                 Err(crate::PortalError::clipboard(format!(
                     "Failed to write clipboard data: {}",
@@ -391,5 +388,90 @@ mod owner_change_tests {
         let value = Value::from((vec!["text/plain", "image/png"],));
         assert!(matches!(value, Value::Structure(_)));
         assert_eq!(mime_types_from_value(&value), ["text/plain", "image/png"]);
+    }
+}
+
+/// How long a full clipboard pipe may go without its reader taking anything.
+const READER_PATIENCE: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Write all of `data`, waiting for room whenever `file` has none. The portal's clipboard pipe
+/// can be non-blocking (GNOME's is), so a plain `write_all` fails with `EAGAIN` once the pipe is
+/// full. `file` is closed by the caller.
+fn write_as_taken(file: &mut std::fs::File, mut data: &[u8]) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind, Write};
+
+    while !data.is_empty() {
+        match file.write(data) {
+            Ok(0) => return Err(Error::from(ErrorKind::WriteZero)),
+            Ok(written) => data = &data[written..],
+            Err(e) if e.kind() == ErrorKind::WouldBlock => wait_for_room(file)?,
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+fn wait_for_room(file: &std::fs::File) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+
+    let mut room = libc::pollfd {
+        fd: file.as_raw_fd(),
+        events: libc::POLLOUT,
+        revents: 0,
+    };
+    let patience = i32::try_from(READER_PATIENCE.as_millis()).unwrap_or(i32::MAX);
+    // SAFETY: `room` is one valid pollfd on the stack, and the count passed is 1.
+    #[allow(unsafe_code)]
+    let ready = unsafe { libc::poll(&mut room, 1, patience) };
+    match ready {
+        0 => Err(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            "the reader took no more data",
+        )),
+        n if n < 0 => {
+            let e = std::io::Error::last_os_error();
+            if e.kind() == std::io::ErrorKind::Interrupted {
+                Ok(())
+            } else {
+                Err(e)
+            }
+        }
+        // Room, or a closed reader, which the next write reports.
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod write_tests {
+    use std::io::Read;
+    use std::os::fd::AsRawFd;
+
+    use super::write_as_taken;
+
+    #[test]
+    fn a_non_blocking_pipe_takes_more_than_it_holds() {
+        let (mut reader, writer) = std::io::pipe().unwrap();
+        let fd = writer.as_raw_fd();
+        // SAFETY: `fd` is the open descriptor of `writer`, and F_GETFL only reads its flags.
+        #[allow(unsafe_code)]
+        let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+        // SAFETY: the same descriptor, given its own flags and O_NONBLOCK.
+        #[allow(unsafe_code)]
+        let set = unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) };
+        assert_eq!(set, 0);
+        let data: Vec<u8> = (0..=250_u8).cycle().take(4 * 1024 * 1024).collect();
+
+        let taker = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            let mut taken = Vec::new();
+            reader.read_to_end(&mut taken).unwrap();
+            taken
+        });
+        let mut file = std::fs::File::from(std::os::fd::OwnedFd::from(writer));
+        write_as_taken(&mut file, &data).unwrap();
+        drop(file);
+
+        assert_eq!(taker.join().unwrap(), data);
     }
 }
