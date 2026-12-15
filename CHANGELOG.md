@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **lamco-portal:** `PortalSessionHandle::close_session` closes the portal session over D-Bus and
+  waits for the answer.
+
 ### Fixed
+- **lamco-portal:** `PortalSessionHandle::close` sends `Close` to the portal from a task on the current
+  Tokio runtime instead of only dropping the handle, and `PortalManager::cleanup` closes the sessions
+  the manager created. Both did nothing before, against their documentation.
 - **lamco-pipewire:** `supported_formats()` returns the four formats a stream offers (`BGRx`, `BGRA`,
   `RGBx`, `RGBA`), not the nine it listed before.
 - **lamco-pipewire:** `convert_format` honors the source and destination strides for NV12 and I420.

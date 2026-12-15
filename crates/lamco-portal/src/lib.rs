@@ -176,7 +176,9 @@ pub use session::{PortalSessionHandle, SourceType, StreamInfo};
 /// 1. Create a `PortalManager` with [`PortalManager::new`] or [`PortalManager::with_default`]
 /// 2. Create a session with [`PortalManager::create_session`] (triggers permission dialog)
 /// 3. Use the session for screen capture via PipeWire and input injection
-/// 4. Clean up with [`PortalManager::cleanup`] when done
+/// 4. Close the session with [`PortalSessionHandle::close_session`], or close every session this
+///    manager created with [`PortalManager::cleanup`], when done. Dropping a handle doesn't close
+///    its session on the portal.
 ///
 /// # Examples
 ///
@@ -196,8 +198,8 @@ pub use session::{PortalSessionHandle, SourceType, StreamInfo};
 /// ```
 pub struct PortalManager {
     config: PortalConfig,
-    #[expect(dead_code, reason = "connection kept alive for session lifetime")]
     connection: zbus::Connection,
+    sessions: Arc<session::SessionRegistry>,
     screencast: Arc<ScreenCastManager>,
     remote_desktop: Arc<RemoteDesktopManager>,
     clipboard: Option<Arc<ClipboardManager>>,
@@ -258,6 +260,7 @@ impl PortalManager {
         Ok(Self {
             config,
             connection,
+            sessions: Arc::default(),
             screencast,
             remote_desktop,
             clipboard: None, // Created later with session
@@ -472,7 +475,8 @@ impl PortalManager {
             remote_desktop_session,   // Pass the actual ashpd session for input injection
         )
         .with_clipboard_enabled(clipboard_requested && clipboard_enabled)
-        .with_granted_devices(devices);
+        .with_granted_devices(devices)
+        .registered_with(Arc::clone(&self.sessions));
 
         info!("Portal session handle created with {} streams", stream_count);
 
@@ -530,15 +534,23 @@ impl PortalManager {
         self.clipboard = Some(clipboard);
     }
 
-    /// Cleanup all portal resources
+    /// Close the portal sessions this manager created and nobody has closed
     ///
-    /// Portal sessions are automatically cleaned up when dropped,
-    /// so calling this explicitly is optional. It can be useful for
-    /// logging cleanup or performing graceful shutdown.
+    /// Sends `Close` to the portal for every session [`create_session`](Self::create_session)
+    /// made that its handle hasn't closed with
+    /// [`close_session`](PortalSessionHandle::close_session), so the portal ends the sessions and
+    /// their streams. A handle that is simply dropped leaves its session open on the portal, and this
+    /// is how to close it afterward. A session the portal has already closed counts as closed.
+    ///
+    /// Every session is tried. The handles stay in the caller's hands, and what they hold for input
+    /// injection stops working once their session is closed.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first error from a `Close` the portal refused, after trying the rest.
     pub async fn cleanup(&self) -> Result<()> {
-        info!("Cleaning up portal resources");
-        // Portal sessions are automatically cleaned up when dropped
-        Ok(())
+        info!("Cleaning up portal resources: {} open session(s)", self.sessions.len());
+        self.sessions.close_all(&self.connection).await
     }
 }
 
@@ -592,5 +604,28 @@ mod tests {
         if manager.is_err() {
             eprintln!("Portal manager creation failed (expected if not in Wayland session)");
         }
+    }
+
+    /// Closing a real session over the portal's D-Bus: after `close_session` and `cleanup` the
+    /// portal has no session of ours left, and neither call fails.
+    #[tokio::test]
+    #[ignore] // Requires a Wayland session with a RemoteDesktop portal and someone to answer its dialog
+    async fn test_close_session_and_cleanup_against_a_live_portal() {
+        let manager = PortalManager::with_default().await.expect("a portal to talk to");
+        let (kept, _) = manager
+            .create_session("close-test-kept".to_string(), None)
+            .await
+            .expect("a session");
+        let (closed, _) = manager
+            .create_session("close-test-closed".to_string(), None)
+            .await
+            .expect("a second session");
+
+        closed.close_session().await.expect("the portal closes the session");
+
+        // `kept` is dropped without a close; cleanup is how the manager closes it.
+        drop(kept);
+        manager.cleanup().await.expect("cleanup closes what is left");
+        manager.cleanup().await.expect("a second cleanup has nothing to close");
     }
 }

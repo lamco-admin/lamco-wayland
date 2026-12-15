@@ -103,4 +103,6 @@ uuid = { version = "1.0", features = ["v4"] }
 
 [dev-dependencies]
 tokio-test = "0.4"
+# An in-process D-Bus peer over a socket pair, to test closing a session without a desktop
+zbus = { version = "6", features = ["p2p"] }
 tracing-subscriber = "0.3"

@@ -5,6 +5,23 @@ All notable changes to lamco-portal will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- `PortalSessionHandle::close_session`, which sends `Close` to the portal and waits for the answer.
+  A session the portal already closed isn't an error.
+
+### Fixed
+- **A session is closed on the portal, not just dropped.** `PortalSessionHandle::close` only
+  dropped the handle, though its documentation said it closed all resources, and `ashpd` sends no
+  `Close` when a session is dropped. It now sends `Close` from a task on the current Tokio runtime,
+  and with no runtime it logs a warning and sends nothing. It can't report a failure or wait, so use
+  `close_session().await` for that.
+- **`PortalManager::cleanup` closes the sessions the manager created.** It did nothing, though the
+  crate documentation told callers to use it. It sends `Close` for every session whose handle
+  hasn't been closed, tries all of them, and returns the first error. The lifecycle documentation no
+  longer says that dropping a handle closes its session.
+
 ## [0.6.1] - 2026-12-15
 
 ### Fixed
