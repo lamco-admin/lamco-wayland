@@ -87,11 +87,13 @@
 //!
 //! # Performance
 //!
-//! - **Frame latency:** <2ms per frame
-//! - **Memory usage:** <100MB per stream
-//! - **CPU usage:** <5% per stream
-//! - **Thread overhead:** ~0.5ms per iteration
-//! - **Supports:** Up to 144Hz refresh rates
+//! Design targets, not measurements. Nothing in the crate benchmarks them.
+//!
+//! - **Frame latency:** under 2ms per frame
+//! - **Memory usage:** under 100MB per stream
+//! - **CPU usage:** under 5% per stream
+//! - **Thread overhead:** about 0.5ms per iteration
+//! - **Refresh rates:** Sized for up to 144Hz
 
 use std::collections::HashMap;
 use std::num::NonZeroUsize;

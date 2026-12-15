@@ -15,7 +15,7 @@ Video frame processing and RDP bitmap conversion for Wayland screen capture.
 - **Damage Region Tracking**: Optimize updates by only sending changed regions
 - **Buffer Pooling**: Efficient memory management with reusable buffers
 - **Priority-Based Dispatch**: Multi-stream coordination with backpressure handling
-- **SIMD Optimization**: Automatic use of SIMD instructions where available
+- **64-byte row alignment**: Bitmap rows are aligned for SIMD consumers; the conversions themselves are scalar code
 
 ## Quick Start
 
@@ -144,12 +144,13 @@ See [`docs/COMPATIBILITY.md`](https://github.com/lamco-admin/lamco-wayland/blob/
 
 ## Performance
 
-Typical performance on modern hardware:
+These are design targets, not measurements. The crate ships no benchmarks, so measure on your own
+hardware before relying on them.
 
-- **Conversion latency**: < 1ms per frame (1080p)
-- **Memory usage**: < 50MB (with buffer pooling)
-- **Throughput**: > 200 MB/s (with SIMD)
-- **Frame rates**: Tested up to 144Hz
+- **Conversion latency**: under 1ms per frame (1080p)
+- **Memory usage**: under 50MB (with buffer pooling)
+- **Throughput**: over 200 MB/s
+- **Frame rates**: Sized for up to 144Hz
 
 ## About
 

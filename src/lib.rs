@@ -40,52 +40,79 @@
 //!
 //! ## Screen Capture with Portal
 //!
-//! ```rust,ignore
-//! use lamco_wayland::portal::{PortalManager, PortalConfig};
+//! ```no_run
+//! # #[cfg(feature = "portal")]
+//! # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+//! use lamco_wayland::portal::PortalManager;
 //!
-//! #[tokio::main]
-//! async fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     // Create portal manager and start session
-//!     let manager = PortalManager::with_default().await?;
-//!     let session = manager.create_session("my-app".to_string(), None).await?;
+//! // Create portal manager and start a session (this shows the permission dialog)
+//! let manager = PortalManager::with_default().await?;
+//! let (session, _restore_token) = manager.create_session("my-app".to_string(), None).await?;
 //!
-//!     // Get PipeWire connection info
-//!     let fd = session.pipewire_fd();
-//!     let streams = session.streams();
+//! // Get PipeWire connection info
+//! let fd = session.pipewire_fd();
+//! let streams = session.streams();
 //!
-//!     println!("Capturing {} streams", streams.len());
-//!     Ok(())
-//! }
+//! println!("Capturing {} streams on PipeWire FD {}", streams.len(), fd);
+//!
+//! // Done: close the session on the portal. Dropping the handle doesn't.
+//! session.close_session().await?;
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! ## Full Pipeline: Portal → PipeWire → Video
 //!
-//! ```rust,ignore
-//! use lamco_wayland::{
-//!     portal::PortalManager,
-//!     pipewire::{PipeWireManager, PipeWireConfig},
-//!     video::{FrameProcessor, ProcessorConfig, BitmapConverter},
-//! };
+//! The portal and PipeWire crates each have a `StreamInfo` type, so the stream the portal reports
+//! is copied field by field. The portal's file descriptor is handed over to the caller, so it is
+//! wrapped in an `OwnedFd` for PipeWire.
 //!
-//! #[tokio::main]
-//! async fn main() -> Result<(), Box<dyn std::error::Error>> {
-//!     // 1. Request screen capture via portal
-//!     let portal = PortalManager::with_default().await?;
-//!     let session = portal.create_session("capture".to_string(), None).await?;
+//! ```no_run
+//! # #[cfg(all(feature = "portal", feature = "pipewire", feature = "video"))]
+//! # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+//! use std::os::fd::{FromRawFd, OwnedFd};
+//! use std::sync::Arc;
 //!
-//!     // 2. Connect to PipeWire
-//!     let config = PipeWireConfig::builder()
-//!         .fd(session.pipewire_fd())
-//!         .node_id(session.streams()[0].node_id)
-//!         .build();
-//!     let pw = PipeWireManager::new(config)?;
+//! use lamco_wayland::pipewire::{PipeWireConfig, PipeWireManager, SourceType, StreamInfo};
+//! use lamco_wayland::portal::PortalManager;
+//! use lamco_wayland::video::{FrameProcessor, ProcessorConfig};
+//! use tokio::sync::mpsc;
 //!
-//!     // 3. Process frames
-//!     let processor = FrameProcessor::new(ProcessorConfig::default(), 1920, 1080);
+//! // 1. Request screen capture via the portal
+//! let portal = PortalManager::with_default().await?;
+//! let (session, _restore_token) = portal.create_session("capture".to_string(), None).await?;
+//! let stream = session.streams().first().ok_or("the portal gave no stream")?;
 //!
-//!     // ... receive frames and convert to RDP bitmaps
-//!     Ok(())
+//! // 2. Connect to PipeWire with the portal's file descriptor
+//! let fd = unsafe { OwnedFd::from_raw_fd(session.pipewire_fd()) };
+//! let mut pipewire = PipeWireManager::new(PipeWireConfig::builder().build())?;
+//! pipewire.connect(fd).await?;
+//!
+//! let handle = pipewire
+//!     .create_stream(&StreamInfo {
+//!         node_id: stream.node_id,
+//!         position: stream.position,
+//!         size: stream.size,
+//!         source_type: SourceType::Monitor,
+//!         pipewire_serial: stream.pipewire_serial,
+//!     })
+//!     .await?;
+//! let frames = pipewire.frame_receiver(handle.id).await.ok_or("the stream has no receiver")?;
+//!
+//! // 3. Convert frames to RDP bitmaps
+//! let (width, height) = (stream.size.0 as u16, stream.size.1 as u16);
+//! let processor = Arc::new(FrameProcessor::new(ProcessorConfig::default(), width, height));
+//! let (bitmaps, mut updates) = mpsc::channel(8);
+//! tokio::spawn(processor.start(frames, bitmaps));
+//!
+//! while let Some(update) = updates.recv().await {
+//!     println!("{} changed regions", update.rectangles.len());
 //! }
+//!
+//! pipewire.shutdown().await?;
+//! session.close_session().await?;
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! # Architecture
@@ -111,7 +138,8 @@
 //! - **PipeWire** - Required for lamco-pipewire
 //! - **XDG Desktop Portal** - Required for lamco-portal
 //!
-//! Tested on GNOME, KDE Plasma, and Sway.
+//! Aimed at GNOME, KDE Plasma, and Sway. No test in this repository runs against a compositor:
+//! the tests that need a desktop are marked `#[ignore]`.
 //!
 //! # Related Crates
 //!
@@ -146,7 +174,7 @@ pub use lamco_frame_orientation as frame_orientation;
 ///
 /// This module provides access to PipeWire for video capture:
 /// - Zero-copy DMA-BUF buffer sharing
-/// - Multiple format support (BGRA, RGBA, NV12, etc.)
+/// - The four 32-bit formats a stream offers (BGRx, BGRA, RGBx, RGBA), and conversion of NV12, I420 and YUY2 frames to BGRA
 /// - Damage region tracking
 /// - Hardware cursor extraction
 ///

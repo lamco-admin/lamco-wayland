@@ -5,6 +5,15 @@ All notable changes to lamco-video will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **`BitmapConverter`, `BufferPool` and `DamageTracker` are `Send` without `unsafe impl Send`.**
+  Every field already is, so the compiler derives it and a field that isn't breaks the build.
+  The requirements say Rust 1.95, not 1.77. The performance figures are described as design
+  targets, since the crate has no benchmarks, and the SIMD claim is gone because the conversions
+  are scalar.
+
 ## [0.7.0] - 2026-12-06
 
 ### Changed

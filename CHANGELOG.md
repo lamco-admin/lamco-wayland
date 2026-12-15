@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   waits for the answer.
 
 ### Fixed
+- **lamco-wayland:** The two crate-level examples are compiled doctests against the real API. They
+  called `pipewire_fd()` on the tuple `create_session` returns and builder methods that don't exist.
+  The README example is corrected the same way, and the documentation no longer says "Tested on"
+  GNOME, KDE Plasma and Sway, since no test in the repository runs against a compositor.
+- **lamco-pipewire, lamco-video:** The documentation says Rust 1.95, not 1.77, passes the portal's
+  file descriptor to `connect` as an `OwnedFd`, and calls the performance figures design targets.
+  `BitmapConverter`, `BufferPool` and `DamageTracker` lost their unneeded `unsafe impl Send`.
 - **lamco-portal:** `PortalSessionHandle::close` sends `Close` to the portal from a task on the current
   Tokio runtime instead of only dropping the handle, and `PortalManager::cleanup` closes the sessions
   the manager created. Both did nothing before, against their documentation.

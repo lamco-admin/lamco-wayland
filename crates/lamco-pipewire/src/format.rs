@@ -1,7 +1,7 @@
 //! Format Conversion Utilities
 //!
 //! Provides pixel format conversion between various video formats.
-//! Includes optimized SIMD implementations where available.
+//! The conversions are scalar code.
 
 use libspa::param::video::VideoFormat;
 

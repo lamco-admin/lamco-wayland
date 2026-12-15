@@ -71,7 +71,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let manager = PortalManager::with_default().await?;
 
     // Create session (triggers permission dialog)
-    let session = manager.create_session("my-session".to_string(), None).await?;
+    let (session, _restore_token) = manager.create_session("my-session".to_string(), None).await?;
 
     // Access PipeWire for video capture
     let fd = session.pipewire_fd();
@@ -129,11 +129,13 @@ Not compatible with X11 - Wayland only.
 
 ## Platform Support
 
+No test in this repository runs against a compositor; the tests that need a desktop are marked `#[ignore]`.
+
 | Compositor | Status | Backend |
 |------------|--------|---------|
-| GNOME | ✅ Tested | xdg-desktop-portal-gnome |
-| KDE Plasma | ✅ Tested | xdg-desktop-portal-kde |
-| Sway / wlroots | ✅ Tested | xdg-desktop-portal-wlr |
+| GNOME | ✅ Targeted | xdg-desktop-portal-gnome |
+| KDE Plasma | ✅ Targeted | xdg-desktop-portal-kde |
+| Sway / wlroots | ✅ Targeted | xdg-desktop-portal-wlr |
 | Hyprland | ⚠️ Should work | xdg-desktop-portal-hyprland |
 | Other Wayland | ⚠️ May work | Depends on portal backend |
 | X11 | ❌ Not supported | Wayland only |

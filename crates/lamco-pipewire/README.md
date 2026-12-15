@@ -153,10 +153,13 @@ PipeWire's Rust bindings use `Rc<>` and `NonNull<>` internally, making them **no
 
 ## Performance
 
-- **Frame latency**: < 2ms (with DMA-BUF)
-- **Memory usage**: < 100MB per stream
-- **CPU usage**: < 5% per stream (1080p @ 60Hz)
-- **Refresh rates**: Tested up to 144Hz
+These are design targets, not measurements. The crate ships no benchmarks and its tests don't run
+against a compositor, so measure on your own hardware before relying on them.
+
+- **Frame latency**: under 2ms from PipeWire's buffer to your channel (with DMA-BUF)
+- **Memory usage**: under 100MB per stream
+- **CPU usage**: under 5% per stream (1080p at 60Hz)
+- **Refresh rates**: The frame gate and buffer counts are sized for up to 144Hz
 
 ## Requirements
 

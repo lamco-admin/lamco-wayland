@@ -6,7 +6,7 @@
 //! - Stride alignment for RDP protocol requirements
 //! - Buffer pooling for memory efficiency
 //! - Damage region tracking and optimization
-//! - SIMD-optimized conversion routines where available
+//! - Rows aligned to 64 bytes for SIMD consumers (the conversions are scalar code)
 //!
 //! The converter prepares data structures ready for RDP transmission.
 //! When IronRDP becomes available, these will integrate seamlessly with
@@ -620,29 +620,19 @@ pub enum ConversionError {
     AllocationFailed(usize),
 }
 
-// SAFETY: BitmapConverter is Send because all its fields are Send:
-// - Arc<RwLock<BufferPool>> is Send when BufferPool is Send (see below)
-// - Arc<RwLock<DamageTracker>> is Send when DamageTracker is Send (see below)
-// - u64 is Send
-// - bool is Send
-// - Arc<RwLock<ConversionStats>> is Send when ConversionStats is Send (derives)
-#[allow(unsafe_code)]
-unsafe impl Send for BitmapConverter {}
-
-// SAFETY: BufferPool is Send because all its fields are Send:
-// - Vec<Vec<u8>> and usize are Send
-#[allow(unsafe_code)]
-unsafe impl Send for BufferPool {}
-
-// SAFETY: DamageTracker is Send because all its fields are Send:
-// - Vec<Rectangle> is Send (Rectangle is Copy and contains only primitives)
-// - bool, u16 are Send
-#[allow(unsafe_code)]
-unsafe impl Send for DamageTracker {}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// These were `unsafe impl Send` by hand. The compiler derives it from the fields, so a field
+    /// that isn't `Send` breaks the build instead of passing silently.
+    #[test]
+    fn the_converter_types_are_send() {
+        fn assert_send<T: Send>() {}
+        assert_send::<BitmapConverter>();
+        assert_send::<BufferPool>();
+        assert_send::<DamageTracker>();
+    }
 
     #[test]
     fn test_rectangle_operations() {

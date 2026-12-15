@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **Documentation matches the crate.** The Quick Start and error handling examples are compiled
+  doctests now, and the Quick Start wraps the portal's raw file descriptor in an `OwnedFd` as
+  `connect` needs. The requirements say Rust 1.95, not 1.77. The performance figures are described as
+  design targets, since the crate has no benchmarks, and the claim of SIMD implementations in
+  `format` is gone because the conversions are scalar.
 - **`supported_formats()` lists what a stream offers.** It listed nine formats, and the stream's
   format list has only `BGRx`, `BGRA`, `RGBx` and `RGBA`, so a caller was told about formats no
   capture delivers. It returns those four now, in the stream's order of preference. `PixelFormat`

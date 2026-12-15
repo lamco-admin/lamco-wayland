@@ -109,6 +109,10 @@ lamco-pipewire = { version = "0.11.1", path = "crates/lamco-pipewire", optional 
 lamco-video = { version = "0.7.0", path = "crates/lamco-video", optional = true }
 lamco-frame-orientation = { version = "0.1.0", path = "crates/lamco-frame-orientation", optional = true }
 
+# The crate-level documentation examples are compiled as doctests and use Tokio's channels
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "sync"] }
+
 # ============================================================================
 # WORKSPACE CONFIGURATION
 # ============================================================================

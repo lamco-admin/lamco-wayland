@@ -26,19 +26,23 @@
 //! - **Linux** with a Wayland compositor
 //! - **PipeWire** installed and running (typically via your compositor)
 //! - **PipeWire development libraries**: `libpipewire-0.3-dev` (Debian/Ubuntu) or `pipewire-devel` (Fedora)
-//! - **Rust 1.77+** (for PipeWire bindings compatibility)
+//! - **Rust 1.95+** (edition 2024)
 //!
 //! # Quick Start
 //!
-//! ```rust,ignore
-//! use lamco_pipewire::{PipeWireManager, PipeWireConfig, StreamInfo, SourceType};
+//! ```rust,no_run
+//! use std::os::fd::{FromRawFd, OwnedFd, RawFd};
+//!
+//! use lamco_pipewire::{PipeWireManager, SourceType, StreamInfo};
 //!
 //! # async fn example() -> Result<(), Box<dyn std::error::Error>> {
 //! // Create manager with default configuration
 //! let mut manager = PipeWireManager::with_default()?;
 //!
-//! // Connect using portal-provided file descriptor (from lamco-portal)
-//! let fd = /* session.pipewire_fd() */;
+//! // The portal hands out a raw file descriptor (`PortalSessionHandle::pipewire_fd()` in
+//! // lamco-portal) and gives up ownership of it, so the caller wraps it in an `OwnedFd`
+//! # let raw_fd: RawFd = todo!("the descriptor from the portal session");
+//! let fd = unsafe { OwnedFd::from_raw_fd(raw_fd) };
 //! manager.connect(fd).await?;
 //!
 //! // Create stream for a monitor
@@ -85,10 +89,12 @@
 //!
 //! The crate uses typed errors via [`PipeWireError`]:
 //!
-//! ```rust,ignore
-//! use lamco_pipewire::{PipeWireManager, PipeWireError, classify_error, ErrorType};
+//! ```rust,no_run
+//! use std::os::fd::OwnedFd;
 //!
-//! # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+//! use lamco_pipewire::{ErrorType, PipeWireError, PipeWireManager, classify_error};
+//!
+//! # async fn example(fd: OwnedFd) -> Result<(), Box<dyn std::error::Error>> {
 //! let mut manager = PipeWireManager::with_default()?;
 //!
 //! match manager.connect(fd).await {
@@ -185,12 +191,13 @@
 //!
 //! # Performance
 //!
-//! Typical performance on modern hardware:
+//! These are design targets, not measurements: the crate ships no benchmarks and its tests don't
+//! run against a compositor. Measure on your own hardware before relying on them.
 //!
-//! - **Frame latency**: < 2ms (with DMA-BUF)
-//! - **Memory usage**: < 100MB per stream
-//! - **CPU usage**: < 5% per stream (1080p @ 60Hz)
-//! - **Refresh rates**: Tested up to 144Hz
+//! - **Frame latency**: under 2ms from PipeWire's buffer to your channel (with DMA-BUF)
+//! - **Memory usage**: under 100MB per stream
+//! - **CPU usage**: under 5% per stream (1080p at 60Hz)
+//! - **Refresh rates**: The frame gate and buffer counts are sized for up to 144Hz
 
 // =============================================================================
 // CORE MODULES

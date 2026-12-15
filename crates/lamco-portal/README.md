@@ -53,7 +53,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let manager = PortalManager::with_default().await?;
 
     // Create session (triggers permission dialog)
-    let session = manager.create_session("my-session".to_string(), None).await?;
+    let (session, _restore_token) = manager.create_session("my-session".to_string(), None).await?;
 
     // Access PipeWire FD for video capture
     let fd = session.pipewire_fd();
