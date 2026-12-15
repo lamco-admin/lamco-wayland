@@ -85,6 +85,11 @@ impl PixelFormat {
 /// and a source with alpha keeps its own. `BGRA` and `BGRx` also convert to each other, and to themselves
 /// when only the stride differs.
 ///
+/// `src_stride` and `dst_stride` are in bytes. For `NV12` and `I420` the source stride is that of the luma
+/// plane; the chroma planes follow it, with the same stride for `NV12` and half of it for `I420`. A source stride
+/// under the width reads the planes as packed. Every conversion writes rows at `dst_stride` and leaves
+/// the bytes between rows alone.
+///
 /// # Errors
 ///
 /// `FormatConversionFailed` when the target isn't `BGRA` or `BGRx`, when the source format can't be
@@ -155,11 +160,11 @@ pub fn convert_format(
 
         PixelFormat::BGR => convert_bgr_to_bgra(src, dst, width, height, src_stride, dst_stride),
 
-        PixelFormat::NV12 => convert_nv12_to_bgra(src, dst, width, height),
+        PixelFormat::NV12 => convert_nv12_to_bgra(src, dst, width, height, src_stride, dst_stride),
 
         PixelFormat::YUY2 => convert_yuy2_to_bgra(src, dst, width, height, src_stride, dst_stride),
 
-        PixelFormat::I420 => convert_i420_to_bgra(src, dst, width, height),
+        PixelFormat::I420 => convert_i420_to_bgra(src, dst, width, height, src_stride, dst_stride),
 
         PixelFormat::GRAY8 => Err(PipeWireError::FormatConversionFailed(format!(
             "Unsupported conversion: {:?} -> {:?}",
@@ -284,37 +289,64 @@ fn convert_bgr_to_bgra(
     Ok(())
 }
 
+/// Check the destination of a YUV conversion: rows of `width` BGRA pixels at `dst_stride`, which must not overlap
+fn check_bgra_destination(dst: &[u8], width: usize, height: usize, dst_stride: usize) -> Result<()> {
+    let row_bytes = width * 4;
+    if dst_stride < row_bytes {
+        return Err(PipeWireError::FormatConversionFailed(format!(
+            "destination stride {dst_stride} is under the {row_bytes} bytes of a {width} pixel row"
+        )));
+    }
+    check_len("destination", dst.len(), (height - 1) * dst_stride + row_bytes)
+}
+
 /// Convert NV12 to BGRA
-fn convert_nv12_to_bgra(src: &[u8], dst: &mut [u8], width: u32, height: u32) -> Result<()> {
-    let y_plane = &src[0..(width * height) as usize];
-    let uv_plane = &src[(width * height) as usize..];
+///
+/// `src_stride` is the stride of the luma plane and of the chroma plane after it, as a capture gives them.
+/// A stride under the width means the rows are packed. `dst_stride` is the distance between BGRA rows,
+/// and the bytes after each row up to the next are left alone.
+fn convert_nv12_to_bgra(
+    src: &[u8],
+    dst: &mut [u8],
+    width: u32,
+    height: u32,
+    src_stride: u32,
+    dst_stride: u32,
+) -> Result<()> {
+    let (width, height, dst_stride) = (width as usize, height as usize, dst_stride as usize);
+    if width == 0 || height == 0 {
+        return Ok(());
+    }
+    let chroma_width = width.div_ceil(2);
+    let chroma_height = height.div_ceil(2);
+    let y_stride = (src_stride as usize).max(width);
+    let uv_stride = y_stride.max(chroma_width * 2);
+
+    let uv_offset = y_stride * height;
+    check_len(
+        "source",
+        src.len(),
+        uv_offset + (chroma_height - 1) * uv_stride + chroma_width * 2,
+    )?;
+    check_bgra_destination(dst, width, height, dst_stride)?;
+
+    let (y_plane, uv_plane) = src.split_at(uv_offset);
 
     for y in 0..height {
         for x in 0..width {
-            // Get Y value
-            let y_val = y_plane[(y * width + x) as usize] as i32;
+            let y_val = y_plane[y * y_stride + x] as i32;
 
-            // Get UV values (subsampled 2x2)
-            let uv_x = x / 2;
-            let uv_y = y / 2;
-            let uv_idx = (uv_y * width + uv_x * 2) as usize;
+            // Chroma is shared by each 2x2 block of pixels, as an interleaved U, V pair
+            let uv_idx = (y / 2) * uv_stride + (x / 2) * 2;
             let u_val = uv_plane[uv_idx] as i32;
             let v_val = uv_plane[uv_idx + 1] as i32;
 
-            // YUV to RGB conversion
-            let c = y_val - 16;
-            let d = u_val - 128;
-            let e = v_val - 128;
+            let (r, g, b) = yuv_to_rgb(y_val, u_val, v_val);
 
-            let r = (298 * c + 409 * e + 128) >> 8;
-            let g = (298 * c - 100 * d - 208 * e + 128) >> 8;
-            let b = (298 * c + 516 * d + 128) >> 8;
-
-            // Clamp and write BGRA
-            let dst_idx = ((y * width + x) * 4) as usize;
-            dst[dst_idx] = clamp(b, 0, 255) as u8;
-            dst[dst_idx + 1] = clamp(g, 0, 255) as u8;
-            dst[dst_idx + 2] = clamp(r, 0, 255) as u8;
+            let dst_idx = y * dst_stride + x * 4;
+            dst[dst_idx] = b;
+            dst[dst_idx + 1] = g;
+            dst[dst_idx + 2] = r;
             dst[dst_idx + 3] = 255;
         }
     }
@@ -365,31 +397,51 @@ fn convert_yuy2_to_bgra(
 }
 
 /// Convert I420 to BGRA
-fn convert_i420_to_bgra(src: &[u8], dst: &mut [u8], width: u32, height: u32) -> Result<()> {
-    let y_plane_size = (width * height) as usize;
-    let uv_plane_size = y_plane_size / 4;
+///
+/// `src_stride` is the stride of the luma plane. The U and V planes that follow it are half as wide,
+/// so their stride is half of that. A stride under the width means the rows are packed.
+/// `dst_stride` is the distance between BGRA rows, and the bytes after each row up to the next are left alone.
+fn convert_i420_to_bgra(
+    src: &[u8],
+    dst: &mut [u8],
+    width: u32,
+    height: u32,
+    src_stride: u32,
+    dst_stride: u32,
+) -> Result<()> {
+    let (width, height, dst_stride) = (width as usize, height as usize, dst_stride as usize);
+    if width == 0 || height == 0 {
+        return Ok(());
+    }
+    let chroma_width = width.div_ceil(2);
+    let chroma_height = height.div_ceil(2);
+    let y_stride = (src_stride as usize).max(width);
+    let c_stride = y_stride.div_ceil(2).max(chroma_width);
 
-    let y_plane = &src[0..y_plane_size];
-    let u_plane = &src[y_plane_size..y_plane_size + uv_plane_size];
-    let v_plane = &src[y_plane_size + uv_plane_size..];
+    let u_offset = y_stride * height;
+    let v_offset = u_offset + c_stride * chroma_height;
+    check_len(
+        "source",
+        src.len(),
+        v_offset + (chroma_height - 1) * c_stride + chroma_width,
+    )?;
+    check_bgra_destination(dst, width, height, dst_stride)?;
+
+    let y_plane = &src[..u_offset];
+    let u_plane = &src[u_offset..v_offset];
+    let v_plane = &src[v_offset..];
 
     for y in 0..height {
         for x in 0..width {
-            // Get Y value
-            let y_val = y_plane[(y * width + x) as usize] as i32;
+            let y_val = y_plane[y * y_stride + x] as i32;
 
-            // Get UV values (subsampled 2x2)
-            let uv_x = x / 2;
-            let uv_y = y / 2;
-            let uv_idx = (uv_y * width / 2 + uv_x) as usize;
-            let u_val = u_plane[uv_idx] as i32;
-            let v_val = v_plane[uv_idx] as i32;
+            let c_idx = (y / 2) * c_stride + x / 2;
+            let u_val = u_plane[c_idx] as i32;
+            let v_val = v_plane[c_idx] as i32;
 
-            // YUV to RGB conversion
             let (r, g, b) = yuv_to_rgb(y_val, u_val, v_val);
 
-            // Write BGRA
-            let dst_idx = ((y * width + x) * 4) as usize;
+            let dst_idx = y * dst_stride + x * 4;
             dst[dst_idx] = b;
             dst[dst_idx + 1] = g;
             dst[dst_idx + 2] = r;
@@ -585,6 +637,175 @@ mod tests {
             assert!(convert_format(&src, &mut dst, PixelFormat::BGRA, dst_format, 2, 1, 8, 8).is_err());
         }
         assert!(convert_format(&src, &mut dst, PixelFormat::GRAY8, PixelFormat::BGRA, 2, 1, 8, 8).is_err());
+    }
+
+    /// The picture a YUV test frame holds: luma varies by pixel, and each 2x2 block has its own chroma.
+    fn luma(x: usize, y: usize) -> u8 {
+        16 + ((x * 11 + y * 29) % 200) as u8
+    }
+
+    fn chroma(cx: usize, cy: usize) -> (u8, u8) {
+        (90 + (cx * 17 + cy * 5) as u8, 170 - (cx * 9 + cy * 13) as u8)
+    }
+
+    /// What `convert_format` has to write for the YUV test frames: BGRA rows at `dst_stride`,
+    /// with every padding byte still 0x11.
+    fn expected_bgra(width: usize, height: usize, dst_stride: usize) -> Vec<u8> {
+        let mut out = vec![0x11u8; dst_stride * height];
+        for y in 0..height {
+            for x in 0..width {
+                let (u, v) = chroma(x / 2, y / 2);
+                let (r, g, b) = yuv_to_rgb(luma(x, y) as i32, u as i32, v as i32);
+                out[y * dst_stride + x * 4..][..4].copy_from_slice(&[b, g, r, 255]);
+            }
+        }
+        out
+    }
+
+    /// 6 pixels a row is 24 bytes of BGRA, which the 64 byte alignment `lamco-video` uses pads to 64.
+    /// The source rows are padded too, as a capture buffer's are, with 0xEE.
+    const W: usize = 6;
+    const H: usize = 4;
+    const DST_STRIDE: usize = 64;
+
+    fn nv12_with_stride(stride: usize) -> Vec<u8> {
+        let mut src = vec![0xEEu8; stride * H + stride * (H / 2)];
+        for y in 0..H {
+            for x in 0..W {
+                src[y * stride + x] = luma(x, y);
+            }
+        }
+        for cy in 0..H / 2 {
+            for cx in 0..W / 2 {
+                let (u, v) = chroma(cx, cy);
+                src[stride * H + cy * stride + cx * 2] = u;
+                src[stride * H + cy * stride + cx * 2 + 1] = v;
+            }
+        }
+        src
+    }
+
+    fn i420_with_stride(stride: usize) -> Vec<u8> {
+        let cstride = stride / 2;
+        let mut src = vec![0xEEu8; stride * H + 2 * cstride * (H / 2)];
+        let v_base = stride * H + cstride * (H / 2);
+        for y in 0..H {
+            for x in 0..W {
+                src[y * stride + x] = luma(x, y);
+            }
+        }
+        for cy in 0..H / 2 {
+            for cx in 0..W / 2 {
+                let (u, v) = chroma(cx, cy);
+                src[stride * H + cy * cstride + cx] = u;
+                src[v_base + cy * cstride + cx] = v;
+            }
+        }
+        src
+    }
+
+    #[test]
+    fn test_nv12_with_padded_rows_into_an_aligned_destination() {
+        for src_stride in [W, 8, 16] {
+            let src = nv12_with_stride(src_stride);
+            let mut dst = vec![0x11u8; DST_STRIDE * H];
+            convert_format(
+                &src,
+                &mut dst,
+                PixelFormat::NV12,
+                PixelFormat::BGRx,
+                W as u32,
+                H as u32,
+                src_stride as u32,
+                DST_STRIDE as u32,
+            )
+            .unwrap();
+            assert_eq!(dst, expected_bgra(W, H, DST_STRIDE), "source stride {src_stride}");
+        }
+    }
+
+    #[test]
+    fn test_i420_with_padded_rows_into_an_aligned_destination() {
+        for src_stride in [W, 8, 16] {
+            let src = i420_with_stride(src_stride);
+            let mut dst = vec![0x11u8; DST_STRIDE * H];
+            convert_format(
+                &src,
+                &mut dst,
+                PixelFormat::I420,
+                PixelFormat::BGRA,
+                W as u32,
+                H as u32,
+                src_stride as u32,
+                DST_STRIDE as u32,
+            )
+            .unwrap();
+            assert_eq!(dst, expected_bgra(W, H, DST_STRIDE), "source stride {src_stride}");
+        }
+    }
+
+    #[test]
+    fn test_yuy2_with_padded_rows_into_an_aligned_destination() {
+        let src_stride = 16;
+        let mut src = vec![0xEEu8; src_stride * H];
+        for y in 0..H {
+            for x in (0..W).step_by(2) {
+                let (u, v) = chroma(x / 2, y / 2);
+                src[y * src_stride + x * 2..][..4].copy_from_slice(&[luma(x, y), u, luma(x + 1, y), v]);
+            }
+        }
+        let mut dst = vec![0x11u8; DST_STRIDE * H];
+        convert_format(
+            &src,
+            &mut dst,
+            PixelFormat::YUY2,
+            PixelFormat::BGRx,
+            W as u32,
+            H as u32,
+            src_stride as u32,
+            DST_STRIDE as u32,
+        )
+        .unwrap();
+        assert_eq!(dst, expected_bgra(W, H, DST_STRIDE));
+    }
+
+    /// A planar frame cut short, or a destination too small for its rows, is an error and not a slice panic.
+    #[test]
+    fn test_yuv_with_a_short_buffer_is_an_error() {
+        let src = nv12_with_stride(8);
+        let mut dst = vec![0u8; DST_STRIDE * H];
+        // The last chroma row's padding is not needed, so cut into its data.
+        let too_short = &src[..src.len() - 3];
+        for format in [PixelFormat::NV12, PixelFormat::I420] {
+            let result = convert_format(
+                too_short,
+                &mut dst,
+                format,
+                PixelFormat::BGRx,
+                W as u32,
+                H as u32,
+                8,
+                DST_STRIDE as u32,
+            );
+            assert!(result.is_err(), "{format:?} took a short source");
+
+            let mut small_dst = vec![0u8; DST_STRIDE * (H - 1)];
+            let result = convert_format(
+                &src,
+                &mut small_dst,
+                format,
+                PixelFormat::BGRx,
+                W as u32,
+                H as u32,
+                8,
+                DST_STRIDE as u32,
+            );
+            assert!(result.is_err(), "{format:?} took a short destination");
+
+            // Rows that would overlap in the destination.
+            let result = convert_format(&src, &mut dst, format, PixelFormat::BGRx, W as u32, H as u32, 8, 8);
+            assert!(result.is_err(), "{format:?} took a destination stride under width * 4");
+        }
     }
 
     #[test]

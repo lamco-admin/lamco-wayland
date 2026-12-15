@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **`convert_format` honors strides for NV12 and I420.** It read the planes as packed and wrote the
+  BGRA rows at `width * 4`, so the rows came out in the wrong place whenever the source rows were
+  padded or the destination stride (`lamco-video` aligns it to 64 bytes) was not `width * 4`. The
+  source stride is now the luma plane's, with the chroma planes derived from it, and the destination
+  stride is where each row goes. A source stride under the width still reads packed planes. A
+  buffer too short for the picture is an error. YUY2 already did this.
 - **`convert_format` returns an error for a buffer that is too short.** A same-format conversion into a
   destination shorter than the picture panicked on a slice index. It now returns
   `FormatConversionFailed`, and checks the source the same way.

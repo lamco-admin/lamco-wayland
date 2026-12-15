@@ -856,4 +856,49 @@ mod tests {
             );
         }
     }
+
+    /// An NV12 frame whose width makes the 64 byte aligned destination stride differ from `width * 4`
+    /// (6 pixels are 24 bytes, aligned to 64) comes out as the picture it holds. The conversion wrote rows at
+    /// `width * 4` and read the planes as packed, so every row after the first was wrong.
+    #[test]
+    fn test_convert_frame_aligns_the_rows_of_an_nv12_frame() {
+        const SRC_STRIDE: usize = 8;
+        let (width, height) = (6usize, 4usize);
+        assert_ne!(
+            calculate_rdp_stride(width as u32, RdpPixelFormat::BgrX32) as usize,
+            width * 4
+        );
+
+        // Rows alternate black (Y 16) and white (Y 235), with neutral chroma, and the padding is 0xEE.
+        let mut data = vec![0xEEu8; SRC_STRIDE * height + SRC_STRIDE * (height / 2)];
+        for y in 0..height {
+            data[y * SRC_STRIDE..y * SRC_STRIDE + width].fill(if y % 2 == 0 { 16 } else { 235 });
+        }
+        for row in 0..height / 2 {
+            let start = SRC_STRIDE * height + row * SRC_STRIDE;
+            data[start..start + width].fill(128);
+        }
+
+        let frame = VideoFrame::with_data(
+            1,
+            width as u32,
+            height as u32,
+            SRC_STRIDE as u32,
+            PixelFormat::NV12,
+            0,
+            data,
+        );
+        let update = BitmapConverter::new(width as u16, height as u16)
+            .convert_frame(&frame)
+            .expect("an NV12 frame converts");
+        assert_eq!(update.rectangles.len(), 1);
+        let picture = &update.rectangles[0].data;
+        assert_eq!(picture.len(), width * height * 4);
+        for (y, row) in picture.chunks(width * 4).enumerate() {
+            let level = if y % 2 == 0 { 0 } else { 255 };
+            for pixel in row.chunks(4) {
+                assert_eq!(pixel, [level, level, level, 255], "row {y}");
+            }
+        }
+    }
 }

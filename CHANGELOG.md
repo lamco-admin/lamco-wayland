@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **lamco-pipewire:** `convert_format` honors the source and destination strides for NV12 and I420.
+  `BitmapConverter` in `lamco-video` passes a 64-byte-aligned destination stride, and the rows of an
+  NV12 or I420 frame came out misplaced whenever that wasn't `width * 4`.
 - **lamco-pipewire:** `convert_format` returns `FormatConversionFailed` when the source or destination is
   shorter than the picture. A same-format conversion into a short destination panicked.
 
