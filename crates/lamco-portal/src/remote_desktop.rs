@@ -120,9 +120,8 @@ impl RemoteDesktopManager {
 
         let restore_token = selected.restore_token().map(|s| s.to_string());
 
-        if let Some(ref token) = restore_token {
-            info!("Restore token received from portal (length: {} chars)", token.len());
-            debug!("Restore token: {}", token);
+        if let Some(token) = restore_token.as_deref() {
+            info!("Restore token {}", describe_restore_token(token));
         } else {
             debug!("No restore token in response (portal may not support persistence)");
         }
@@ -299,9 +298,26 @@ impl RemoteDesktopManager {
     }
 }
 
+/// What a log line says about a restore token: that it arrived and how long it is, never its value.
+///
+/// The token is a persistent grant to capture the screen without asking, so it stays out of
+/// logs at every level, debug included.
+fn describe_restore_token(token: &str) -> String {
+    format!("received from portal (length: {} chars)", token.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_restore_token_log_line_never_contains_the_token() {
+        let token = "5f0c2e9a-secret-grant";
+        let line = describe_restore_token(token);
+        assert!(!line.contains(token));
+        assert!(!line.contains("secret"));
+        assert_eq!(line, "received from portal (length: 21 chars)");
+    }
 
     #[tokio::test]
     #[ignore]

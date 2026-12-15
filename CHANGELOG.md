@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **lamco-portal:** `write_selection_data` sends clipboard data larger than the pipe holds. GNOME's
   pipe is non-blocking, so the write failed with `EAGAIN` once it was full.
+- **lamco-portal:** The restore token is no longer written to the debug log. It's a persistent grant
+  to capture the screen without asking, so only its length is logged now.
 
 ## [0.13.0] - 2026-12-08
 

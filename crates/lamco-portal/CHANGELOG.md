@@ -5,6 +5,15 @@ All notable changes to lamco-portal will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- `write_selection_data` sends clipboard data larger than the pipe holds. GNOME's `SelectionWrite`
+  pipe is non-blocking, so the write failed with `EAGAIN` once it was full; it now waits for room and
+  gives up after 3 seconds in which the reader takes nothing.
+- The restore token is no longer written to the debug log. It's a persistent grant to capture the
+  screen without asking, so only its length is logged now.
+
 ## [0.6.0] - 2026-12-08
 
 ### Added
