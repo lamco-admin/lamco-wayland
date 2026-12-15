@@ -84,6 +84,11 @@ impl PixelFormat {
 /// so every conversion that writes one writes the other: a source without alpha gets an opaque fourth byte,
 /// and a source with alpha keeps its own. `BGRA` and `BGRx` also convert to each other, and to themselves
 /// when only the stride differs.
+///
+/// # Errors
+///
+/// `FormatConversionFailed` when the target isn't `BGRA` or `BGRx`, when the source format can't be
+/// converted, or when `src` or `dst` is shorter than the picture needs.
 pub fn convert_format(
     src: &[u8],
     dst: &mut [u8],
@@ -97,9 +102,16 @@ pub fn convert_format(
     // Fast path: no conversion needed
     if src_format == dst_format && src_stride == dst_stride {
         let row_bytes = (width * src_format.bytes_per_pixel() as u32) as usize;
+        // The last row needs no padding after it, in either buffer.
+        let needed = match height {
+            0 => 0,
+            h => (h as usize - 1) * src_stride as usize + row_bytes,
+        };
+        check_len("source", src.len(), needed)?;
+        check_len("destination", dst.len(), needed)?;
         if row_bytes == src_stride as usize {
             // Can do a single memcpy
-            dst[..src.len()].copy_from_slice(src);
+            dst[..needed].copy_from_slice(&src[..needed]);
         } else {
             // Copy row by row
             for y in 0..height {
@@ -154,6 +166,16 @@ pub fn convert_format(
             src_format, dst_format
         ))),
     }
+}
+
+/// Refuse a buffer that is shorter than the picture needs, instead of letting a slice index panic
+fn check_len(what: &str, have: usize, need: usize) -> Result<()> {
+    if have < need {
+        return Err(PipeWireError::FormatConversionFailed(format!(
+            "{what} buffer is {have} bytes, the picture needs {need}"
+        )));
+    }
+    Ok(())
 }
 
 /// Copy BGRA or BGRx rows between buffers whose strides may differ, writing an opaque fourth byte when asked
@@ -491,6 +513,55 @@ mod tests {
         let mut dst = vec![0x11u8; 8];
         convert_format(&src, &mut dst, PixelFormat::BGRx, PixelFormat::BGRx, 1, 2, 8, 4).unwrap();
         assert_eq!(dst, [1, 2, 3, 4, 5, 6, 7, 8]);
+    }
+
+    /// A destination shorter than the picture is an error, not a slice panic, whichever
+    /// copy the same-format path takes.
+    #[test]
+    fn test_same_format_with_a_short_destination_is_an_error() {
+        // One memcpy: the rows are packed.
+        let src = [7u8; 16];
+        let mut dst = vec![0u8; 12];
+        let err = convert_format(&src, &mut dst, PixelFormat::BGRA, PixelFormat::BGRA, 2, 2, 8, 8)
+            .expect_err("a 12 byte destination can't hold 16 bytes");
+        assert!(matches!(err, PipeWireError::FormatConversionFailed(_)), "{err:?}");
+        assert!(
+            dst.iter().all(|&b| b == 0),
+            "a refused conversion wrote to the destination"
+        );
+
+        // Row by row: the rows are padded.
+        let src = [7u8; 24];
+        let mut dst = vec![0u8; 11];
+        let err = convert_format(&src, &mut dst, PixelFormat::BGRA, PixelFormat::BGRA, 2, 2, 12, 12)
+            .expect_err("an 11 byte destination can't hold the second row");
+        assert!(matches!(err, PipeWireError::FormatConversionFailed(_)), "{err:?}");
+    }
+
+    /// A source shorter than the picture is refused the same way.
+    #[test]
+    fn test_same_format_with_a_short_source_is_an_error() {
+        let src = [7u8; 12];
+        let mut dst = vec![0u8; 16];
+        let err = convert_format(&src, &mut dst, PixelFormat::BGRA, PixelFormat::BGRA, 2, 2, 8, 8)
+            .expect_err("a 12 byte source can't hold 16 bytes");
+        assert!(matches!(err, PipeWireError::FormatConversionFailed(_)), "{err:?}");
+    }
+
+    /// A destination that is exactly the picture's size still works, with or without row padding.
+    #[test]
+    fn test_same_format_into_an_exact_destination() {
+        let src: Vec<u8> = (0..16).collect();
+        let mut dst = vec![0u8; 16];
+        convert_format(&src, &mut dst, PixelFormat::BGRA, PixelFormat::BGRA, 2, 2, 8, 8).unwrap();
+        assert_eq!(dst, src);
+
+        // The last row has no trailing padding in either buffer.
+        let src = [1u8, 2, 3, 4, 0xEE, 0xEE, 5, 6, 7, 8];
+        let mut dst = vec![0u8; 10];
+        convert_format(&src, &mut dst, PixelFormat::BGRA, PixelFormat::BGRA, 1, 2, 6, 6).unwrap();
+        assert_eq!(dst[0..4], [1, 2, 3, 4]);
+        assert_eq!(dst[6..10], [5, 6, 7, 8]);
     }
 
     #[test]

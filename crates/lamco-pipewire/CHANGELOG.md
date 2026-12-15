@@ -5,6 +5,13 @@ All notable changes to lamco-pipewire will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **`convert_format` returns an error for a buffer that is too short.** A same-format conversion into a
+  destination shorter than the picture panicked on a slice index. It now returns
+  `FormatConversionFailed`, and checks the source the same way.
+
 ## [0.11.1] - 2026-12-15
 
 ### Added
