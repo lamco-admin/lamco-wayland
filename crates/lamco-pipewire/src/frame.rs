@@ -10,7 +10,7 @@ use lamco_frame_orientation::{FrameTransform, OrientationClaim};
 
 use crate::ffi::DamageRegion;
 use crate::format::PixelFormat;
-use crate::meta::{BufferMeta, DamageRect};
+use crate::meta::{BufferMeta, CursorMeta, DamageRect};
 
 // =============================================================================
 // Frame Buffer Types (zero-copy DMA-BUF support)
@@ -123,6 +123,13 @@ pub struct RawFrameData {
     /// `CLOCK_MONOTONIC`. It becomes the frame's `pts`; `None` when the source
     /// doesn't say, and the `pts` is then the time the adapter got the frame.
     pub presentation_time: Option<Duration>,
+    /// The pointer, when the source sends it beside the picture, as
+    /// `SPA_META_Cursor` does: A `bitmap` only when its image changed.
+    pub cursor: Option<CursorMeta>,
+    /// Only the pointer changed: `data` is empty and the frame is passed on as
+    /// a PipeWire cursor-only buffer is, flagged corrupted with
+    /// `cursor_only_update`.
+    pub cursor_only: bool,
 }
 
 impl RawFrameData {
@@ -139,6 +146,8 @@ impl RawFrameData {
             monitor_index: None,
             damage: Vec::new(),
             presentation_time: None,
+            cursor: None,
+            cursor_only: false,
         }
     }
 }

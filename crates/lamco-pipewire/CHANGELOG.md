@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A frame from a direct channel can carry its presentation time.**
   `RawFrameData::presentation_time` is the time the source's compositor gave, on
   `CLOCK_MONOTONIC`.
+- **A direct channel carries the pointer.** `RawFrameData::cursor` is a `CursorMeta`, and
+  `RawFrameData::cursor_only` sends a pointer change on as a cursor-only buffer arrives from
+  PipeWire. A frame with a new pointer image is never dropped by the frame gate.
 
 ### Fixed
 - **A direct frame's `pts` is a real time.** The adapter made it up as the frame count times

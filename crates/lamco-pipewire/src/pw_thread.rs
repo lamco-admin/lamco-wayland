@@ -487,7 +487,14 @@ impl PipeWireThreadManager {
                             break;
                         }
                     };
-                    if gate_sampler.as_ref().is_some_and(|sampler| !sampler.admit(None)) {
+                    // A frame carrying a new pointer image always goes: The source sends
+                    // it once.
+                    let new_image = raw.cursor.as_ref().is_some_and(|cursor| cursor.bitmap.is_some());
+                    let position = raw.cursor.as_ref().map(|c| (c.id, c.position.0, c.position.1));
+                    if gate_sampler
+                        .as_ref()
+                        .is_some_and(|sampler| !sampler.admit(position) && !new_image)
+                    {
                         continue;
                     }
                     frame_count += 1;
@@ -514,6 +521,10 @@ impl PipeWireThreadManager {
                         .iter()
                         .map(|d| crate::ffi::DamageRegion::new(d.x, d.y, d.width, d.height))
                         .collect();
+                    let mut flags = crate::frame::FrameFlags::new();
+                    if raw.cursor_only {
+                        flags.set_corrupted();
+                    }
                     let frame = VideoFrame {
                         frame_id: frame_count,
                         pts,
@@ -534,9 +545,11 @@ impl PipeWireThreadManager {
                         damage_regions,
                         meta: crate::meta::BufferMeta {
                             damage: raw.damage,
+                            cursor: raw.cursor,
+                            cursor_only_update: raw.cursor_only,
                             ..crate::meta::BufferMeta::default()
                         },
-                        flags: crate::frame::FrameFlags::new(),
+                        flags,
                     };
                     if frame_tx.try_send(frame).is_err() {
                         // Downstream channel full: the display handler is not
@@ -2802,6 +2815,43 @@ mod tests {
                 let _ = nix::sys::mman::munmap(mapping.0, size);
             }
         }
+    }
+
+    #[test]
+    fn a_direct_cursor_update_arrives_as_a_cursor_only_buffer_does() {
+        use crate::frame::RawFrameData;
+        use crate::meta::CursorMeta;
+
+        let (raw_tx, raw_rx) = std_mpsc::channel();
+        let mut manager = PipeWireThreadManager::new_direct(raw_rx, 64, 32);
+
+        let pointer = CursorMeta {
+            id: 1,
+            position: (10, 20),
+            hotspot: (3, 1),
+            bitmap_offset: 0,
+            bitmap: None,
+        };
+        let mut update = RawFrameData::new(Vec::new());
+        update.cursor = Some(pointer.clone());
+        update.cursor_only = true;
+        raw_tx.send(update).expect("the adapter is listening");
+        let frame = manager
+            .recv_frame_timeout(Duration::from_secs(5))
+            .expect("the adapter passes the frame on");
+        assert!(frame.meta.cursor_only_update && frame.flags.is_corrupted());
+        assert_eq!(frame.meta.cursor.map(|c| (c.id, c.position)), Some((1, (10, 20))));
+
+        let mut content = RawFrameData::new(vec![0; 64 * 32 * 4]);
+        content.cursor = Some(pointer);
+        raw_tx.send(content).expect("the adapter is listening");
+        let frame = manager
+            .recv_frame_timeout(Duration::from_secs(5))
+            .expect("the adapter passes the frame on");
+        assert!(!frame.meta.cursor_only_update && !frame.flags.is_corrupted());
+        assert!(frame.meta.cursor.is_some());
+
+        manager.shutdown().expect("the adapter stops");
     }
 
     #[test]
