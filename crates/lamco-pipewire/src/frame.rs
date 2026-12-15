@@ -119,6 +119,10 @@ pub struct RawFrameData {
     /// the source declares moves these rectangles along with the pixels, and a
     /// correction found by checking the pixels, or set by hand, doesn't.
     pub damage: Vec<DamageRect>,
+    /// When the source's compositor says the content was presented, on
+    /// `CLOCK_MONOTONIC`. It becomes the frame's `pts`; `None` when the source
+    /// doesn't say, and the `pts` is then the time the adapter got the frame.
+    pub presentation_time: Option<Duration>,
 }
 
 impl RawFrameData {
@@ -134,6 +138,7 @@ impl RawFrameData {
             format: None,
             monitor_index: None,
             damage: Vec::new(),
+            presentation_time: None,
         }
     }
 }

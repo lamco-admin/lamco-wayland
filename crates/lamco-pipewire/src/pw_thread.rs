@@ -502,6 +502,12 @@ impl PipeWireThreadManager {
                         frames_in_window = 0;
                         last_rate_log = std::time::Instant::now();
                     }
+                    // Nanoseconds on `CLOCK_MONOTONIC`, as a PipeWire buffer header gives them.
+                    let pts = raw
+                        .presentation_time
+                        .or_else(monotonic_now)
+                        .and_then(|time| u64::try_from(time.as_nanos()).ok())
+                        .unwrap_or(0);
                     // The same two forms the PipeWire path gives a frame's damage in.
                     let damage_regions = raw
                         .damage
@@ -510,8 +516,8 @@ impl PipeWireThreadManager {
                         .collect();
                     let frame = VideoFrame {
                         frame_id: frame_count,
-                        pts: frame_count * 33_333_333, // ~30fps
-                        dts: frame_count * 33_333_333,
+                        pts,
+                        dts: pts,
                         duration: 33_333_333,
                         width: raw.width.unwrap_or(width),
                         height: raw.height.unwrap_or(height),
@@ -2675,6 +2681,13 @@ fn build_stream_parameters(config: &StreamConfig) -> Result<(Vec<Vec<u8>>, Strin
     Ok((param_pods, summary))
 }
 
+/// The time on `CLOCK_MONOTONIC`.
+fn monotonic_now() -> Option<Duration> {
+    nix::time::clock_gettime(nix::time::ClockId::CLOCK_MONOTONIC)
+        .ok()
+        .map(Duration::from)
+}
+
 #[cfg(test)]
 mod tests {
     #[allow(unused_imports)]
@@ -2789,6 +2802,36 @@ mod tests {
                 let _ = nix::sys::mman::munmap(mapping.0, size);
             }
         }
+    }
+
+    #[test]
+    fn a_direct_frame_is_stamped_with_its_presentation_time_or_its_arrival() {
+        use crate::frame::RawFrameData;
+
+        let (raw_tx, raw_rx) = std_mpsc::channel();
+        let mut manager = PipeWireThreadManager::new_direct(raw_rx, 64, 32);
+        let receive = |raw| {
+            raw_tx.send(raw).expect("the adapter is listening");
+            manager
+                .recv_frame_timeout(Duration::from_secs(5))
+                .expect("the adapter passes the frame on")
+        };
+
+        let mut presented = RawFrameData::new(vec![0; 64 * 32 * 4]);
+        presented.presentation_time = Some(Duration::new(1234, 5678));
+        let frame = receive(presented);
+        assert_eq!((frame.pts, frame.dts), (1_234_000_005_678, 1_234_000_005_678));
+
+        let nanos = || u64::try_from(monotonic_now().expect("clock").as_nanos()).expect("nanoseconds");
+        let before = nanos();
+        let unknown = receive(RawFrameData::new(vec![0; 64 * 32 * 4]));
+        assert!(
+            unknown.pts >= before && unknown.pts <= nanos(),
+            "arrival time: {}",
+            unknown.pts
+        );
+
+        manager.shutdown().expect("the adapter stops");
     }
 
     #[test]
