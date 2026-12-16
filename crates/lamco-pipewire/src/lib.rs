@@ -213,6 +213,7 @@ pub mod format;
 pub mod frame;
 mod frame_pool;
 pub mod gate;
+mod hold;
 pub mod manager;
 pub mod meta;
 pub mod orientation;
@@ -314,7 +315,7 @@ pub use manager::{ManagerState, ManagerStats, PipeWireManager, StreamHandle};
 pub use meta::{BufferMeta, CropRegion, CursorMeta, DamageRect, HeaderMeta};
 pub use orientation::CopyOrientation;
 // Thread management
-pub use pw_thread::{PipeWireThreadCommand, PipeWireThreadManager};
+pub use pw_thread::{DmabufSwitch, PipeWireThreadCommand, PipeWireThreadManager};
 pub use stream::{NegotiatedFormat, PwStreamState, StreamConfig, StreamMetrics, StreamStateEvent, StreamTime};
 // =============================================================================
 // FEATURE RE-EXPORTS

@@ -39,6 +39,18 @@ pub struct StreamConfig {
     /// Requires consumer to support DMA-BUF import (e.g., Vulkan Video).
     pub dmabuf_passthrough: bool,
 
+    /// With `dmabuf_passthrough`, keep each DMA-BUF's PipeWire buffer out of the compositor's hands
+    /// until the consumer drops the frame, instead of requeueing it as soon as the frame is sent.
+    /// A consumer that reads the buffer in place needs this; without it the compositor may draw
+    /// into the buffer while the consumer reads. Costs up to [`HELD_BUFFERS_MAX`] of the stream's
+    /// buffers, and a frame is skipped when all of them are in use.
+    pub hold_buffers: bool,
+
+    /// The DMA-BUF layouts offered to the producer, in order of preference. Linear only by default,
+    /// which a CPU read can interpret; a consumer that imports the buffer offers the layouts its
+    /// importer takes, since a compositor on NVIDIA, for one, offers no linear layout at all.
+    pub dmabuf_modifiers: Vec<u64>,
+
     /// The node's PipeWire serial (`object.serial`), when the ScreenCast portal gave one
     /// (`pipewire-serial`, portal interface version 6). The stream then targets the node by
     /// `target.object` with this serial, which is never reused, instead of by its node id,
@@ -46,6 +58,15 @@ pub struct StreamConfig {
     /// node id as before.
     pub target_serial: Option<u64>,
 }
+
+/// The DMA-BUF layouts a CPU read can interpret: linear only.
+pub fn linear_modifiers() -> Vec<u64> {
+    vec![crate::ffi::drm_fourcc::DRM_FORMAT_MOD_LINEAR]
+}
+
+/// How many of a stream's PipeWire buffers [`StreamConfig::hold_buffers`] keeps at once. A stream
+/// has three or more, and the compositor needs one to draw into while the consumer reads.
+pub const HELD_BUFFERS_MAX: usize = 2;
 
 impl StreamConfig {
     /// Create default configuration
@@ -59,6 +80,8 @@ impl StreamConfig {
             buffer_count: 3,
             preferred_format: Some(PixelFormat::BGRA),
             dmabuf_passthrough: false,
+            hold_buffers: false,
+            dmabuf_modifiers: linear_modifiers(),
             target_serial: None,
         }
     }

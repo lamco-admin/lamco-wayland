@@ -15,6 +15,7 @@
 use lamco_frame_orientation::{FrameTransform, OrientationClaim};
 use libspa::buffer::meta::{MetaCursor, MetaHeader, MetaVideoCrop, MetaVideoDamage, MetaVideoTransform};
 use pipewire::buffer::Buffer;
+use pipewire::spa::buffer::meta::Metadata;
 use tracing::{debug, trace};
 
 /// Metadata extracted from a PipeWire buffer's SPA metadata array.
@@ -210,11 +211,24 @@ pub struct CursorBitmap {
     pub pixels: Vec<u8>,
 }
 
+/// A buffer whose metadata blocks can be looked up: pipewire-rs's [`Buffer`], and the stream's own
+/// buffer type, which a frame can keep past the callback.
+pub trait MetaSource {
+    /// The metadata block of type `T`, if the producer attached one.
+    fn find_meta<T: Metadata>(&self) -> Option<&T>;
+}
+
+impl MetaSource for Buffer<'_> {
+    fn find_meta<T: Metadata>(&self) -> Option<&T> {
+        Buffer::find_meta::<T>(self)
+    }
+}
+
 /// Extract all metadata from a PipeWire buffer's SPA metadata array.
 ///
 /// Uses the safe libspa 0.10 metadata wrappers; the borrowed metadata is
 /// copied into owned [`BufferMeta`] fields so the result outlives the buffer.
-pub fn extract_buffer_meta(buffer: &Buffer<'_>) -> BufferMeta {
+pub fn extract_buffer_meta(buffer: &impl MetaSource) -> BufferMeta {
     let mut meta = BufferMeta::default();
 
     if let Some(header) = buffer.find_meta::<MetaHeader>() {

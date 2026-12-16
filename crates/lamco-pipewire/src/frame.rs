@@ -72,6 +72,20 @@ pub struct DmaBufDescriptor {
 
     /// Buffer height in pixels
     pub height: u32,
+
+    /// The `dev_t` of the device the buffer lives on, when the source knows it.
+    /// An encoder on another GPU can't import the buffer.
+    pub device: Option<u64>,
+
+    /// Something the source keeps alive for as long as the GPU may use the
+    /// buffer, then drops: The direct channel's frame, whose drop gives the
+    /// buffer back to the pool the compositor writes into, or a PipeWire
+    /// buffer the stream keeps for the consumer
+    /// ([`StreamConfig::hold_buffers`](crate::stream::StreamConfig::hold_buffers)),
+    /// which goes back to the compositor when this is dropped. `None` when the
+    /// descriptor owns its memory outright, as a PipeWire buffer's duplicate
+    /// descriptors do while nothing is kept.
+    pub hold: Option<Box<dyn std::any::Any + Send + Sync>>,
 }
 
 /// A single plane of a DMA-BUF buffer.
@@ -130,6 +144,10 @@ pub struct RawFrameData {
     /// a PipeWire cursor-only buffer is, flagged corrupted with
     /// `cursor_only_update`.
     pub cursor_only: bool,
+    /// The picture as a GPU buffer, when the source wrote it into one: `data`
+    /// is empty then, and the frame reaches the consumer as
+    /// [`FrameBuffer::DmaBuf`].
+    pub dmabuf: Option<DmaBufDescriptor>,
 }
 
 impl RawFrameData {
@@ -148,6 +166,7 @@ impl RawFrameData {
             presentation_time: None,
             cursor: None,
             cursor_only: false,
+            dmabuf: None,
         }
     }
 }

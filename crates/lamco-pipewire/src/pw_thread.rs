@@ -200,6 +200,15 @@ pub enum PipeWireThreadCommand {
         response_tx: std_mpsc::SyncSender<Option<StreamState>>,
     },
 
+    /// Turn DMA-BUF passthrough (and keeping the buffers, see [`StreamConfig::hold_buffers`]) on or
+    /// off for a stream that is running, and renegotiate the layouts it offers. `Some(layouts)`
+    /// hands DMA-BUFs over in those layouts; `None` goes back to copying pixels, in linear
+    /// layouts the CPU can read. The switch itself takes effect from the next frame.
+    SetDmabufLane {
+        stream_id: u32,
+        modifiers: Option<Vec<u64>>,
+    },
+
     /// Publish `SPA_PARAM_Tag` back toward the producer.
     ///
     /// A consumer states a preference this way: Mutter, for example, reads
@@ -244,6 +253,34 @@ struct ManagedStream {
 
     /// Frame channel for sending captured frames
     frame_tx: FrameSender,
+
+    /// The buffers this stream keeps for its consumer (see [`crate::hold`])
+    holds: crate::hold::Holds,
+
+    /// Whether frames go out as DMA-BUFs, read by the process callback on every frame.
+    passthrough: StdArc<AtomicBool>,
+}
+
+/// Switches DMA-BUF passthrough for a manager's streams from any thread.
+///
+/// A handle on the PipeWire thread's command queue, so it can be called from a synchronous
+/// closure and kept after the manager has moved. It does nothing once the thread has gone.
+#[derive(Clone)]
+pub struct DmabufSwitch {
+    command_tx: std_mpsc::SyncSender<PipeWireThreadCommand>,
+}
+
+impl DmabufSwitch {
+    /// Turns passthrough on, offering `modifiers`, or off for `stream_id`; see
+    /// [`PipeWireThreadManager::set_dmabuf_lane`].
+    pub fn set(&self, stream_id: u32, modifiers: Option<Vec<u64>>) {
+        if let Err(e) = self
+            .command_tx
+            .try_send(PipeWireThreadCommand::SetDmabufLane { stream_id, modifiers })
+        {
+            debug!("Stream {stream_id}: the passthrough switch didn't reach the PipeWire thread: {e}");
+        }
+    }
 }
 
 /// PipeWire thread manager
@@ -542,7 +579,10 @@ impl PipeWireThreadManager {
                         // 0 for sources with no per-stream identity to give, which is
                         // also correct for the single-stream case.
                         monitor_index: raw.monitor_index.unwrap_or(0),
-                        buffer: crate::frame::FrameBuffer::Memory(Arc::new(raw.data)),
+                        buffer: match raw.dmabuf {
+                            Some(descriptor) => crate::frame::FrameBuffer::DmaBuf(descriptor),
+                            None => crate::frame::FrameBuffer::Memory(Arc::new(raw.data)),
+                        },
                         capture_time: SystemTime::now(),
                         damage_regions,
                         meta: crate::meta::BufferMeta {
@@ -675,6 +715,27 @@ impl PipeWireThreadManager {
         response_rx.recv().map_err(|_| {
             PipeWireError::ThreadCommunicationFailed("PipeWire thread dropped the tag response".to_string())
         })?
+    }
+
+    /// Switches a running stream between handing the consumer DMA-BUFs in the layouts `modifiers`
+    /// names and copying their pixels (`None`).
+    ///
+    /// The stream must have been created with `use_dmabuf`; a producer that sends no DMA-BUFs
+    /// is unaffected. Frames already sent stay valid. The producer renegotiates the layout, so
+    /// the first frames after a switch may be skipped.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the PipeWire thread is gone.
+    pub fn set_dmabuf_lane(&self, stream_id: u32, modifiers: Option<Vec<u64>>) -> Result<()> {
+        self.send_command(PipeWireThreadCommand::SetDmabufLane { stream_id, modifiers })
+    }
+
+    /// A handle that switches passthrough without holding the manager.
+    pub fn dmabuf_switch(&self) -> DmabufSwitch {
+        DmabufSwitch {
+            command_tx: self.command_tx.clone(),
+        }
     }
 
     /// Try to receive a stream state event (non-blocking)
@@ -957,6 +1018,37 @@ fn run_pipewire_main_loop(
                     let _ = response_tx.send(state);
                 }
 
+                PipeWireThreadCommand::SetDmabufLane { stream_id, modifiers } => {
+                    let Some(managed) = streams.get_mut(&stream_id) else {
+                        debug!("Stream {stream_id}: no such stream for the passthrough switch");
+                        continue;
+                    };
+                    managed.passthrough.store(modifiers.is_some(), Ordering::Release);
+                    let layouts = modifiers.unwrap_or_else(crate::stream::linear_modifiers);
+                    if layouts == managed.config.dmabuf_modifiers {
+                        continue;
+                    }
+                    managed.config.dmabuf_modifiers = layouts;
+                    if !managed.config.use_dmabuf {
+                        continue;
+                    }
+                    // The stream offers its layouts again, which makes the producer renegotiate.
+                    let renegotiated = build_stream_parameters(&managed.config).and_then(|(bytes, summary)| {
+                        let mut pods: Vec<&Pod> = bytes.iter().filter_map(|b| Pod::from_bytes(b)).collect();
+                        managed
+                            .stream
+                            .update_params(&mut pods)
+                            .map_err(|e| {
+                                PipeWireError::InvalidParameter(format!("update_params for layouts failed: {e}"))
+                            })
+                            .map(|()| summary)
+                    });
+                    match renegotiated {
+                        Ok(summary) => info!("Stream {stream_id}: offering layouts again ({summary})"),
+                        Err(e) => warn!("Stream {stream_id}: couldn't offer layouts again: {e}"),
+                    }
+                }
+
                 PipeWireThreadCommand::SetStreamTags {
                     stream_id,
                     items,
@@ -997,6 +1089,15 @@ fn run_pipewire_main_loop(
         // non-blocking iterate plus a fixed sleep woke this thread 200 times a
         // second on an idle desktop; waiting in iterate() costs no latency,
         // since it returns as soon as an event arrives.
+        // A stream with no new frames never runs process(), so buffers its consumer has finished
+        // with are given back here as well.
+        for managed in streams.values() {
+            managed.holds.give_back(|address| {
+                // SAFETY: `give_back` only hands out buffers this stream kept, on this thread.
+                unsafe { crate::hold::requeue(&managed.stream, address) }
+            });
+        }
+
         let loop_ref = main_loop.loop_();
         let events_processed = loop_ref.iterate(Timeout::Finite(COMMAND_POLL));
 
@@ -1330,6 +1431,11 @@ fn create_stream_on_thread(
     let stream_id_for_callbacks = stream_id;
     let dmabuf_cache_for_process = StdArc::clone(&dmabuf_cache);
     let dmabuf_cache_for_remove = StdArc::clone(&dmabuf_cache);
+    let holds = crate::hold::Holds::new(crate::stream::HELD_BUFFERS_MAX);
+    let holds_for_process = holds.clone();
+    let holds_for_remove = holds.clone();
+    let passthrough = StdArc::new(AtomicBool::new(config.dmabuf_passthrough));
+    let passthrough_for_process = StdArc::clone(&passthrough);
     // Only the process callback uses it, always on this thread.
     // With no capacity (reuse off) it allocates every frame and keeps nothing.
     let frame_pool = std::cell::RefCell::new(crate::frame_pool::FramePool::new(frame_pool_capacity));
@@ -1530,6 +1636,10 @@ fn create_stream_on_thread(
                 return;
             }
 
+            // A frame may still hold this buffer for its consumer. It must not be requeued after
+            // this: the buffer is about to be freed.
+            holds_for_remove.forget(pw_buffer as usize);
+
             // SAFETY: PipeWire guarantees the pw_buffer and its spa_buffer are
             // live for the duration of this callback. Only the data descriptors
             // are read, and only to collect their fds.
@@ -1582,10 +1692,16 @@ fn create_stream_on_thread(
             // Capture stream timing before touching buffers
             let stream_time = crate::stream::get_stream_time(stream);
 
-            // Dequeue a buffer via the safe API. The returned `Buffer` requeues
-            // itself on drop, so no manual queue guard is needed. `None` means the
+            // Buffers whose frames were dropped since the last pass go back to the compositor first,
+            // so a stream whose frames are all kept doesn't wait for the main loop's next tick.
+            holds_for_process.give_back(|address| {
+                // SAFETY: `give_back` only hands out buffers this stream kept, on this thread.
+                unsafe { crate::hold::requeue(stream, address) }
+            });
+
+            // The buffer requeues itself on drop unless a frame keeps it. `None` means the
             // stream's buffer queue is currently empty.
-            let mut buffer = match stream.dequeue_buffer() {
+            let mut buffer = match crate::hold::RawBuffer::dequeue(stream) {
                 Some(buffer) => buffer,
                 None => {
                     debug!(
@@ -1600,6 +1716,8 @@ fn create_stream_on_thread(
             // buffer immutably and copies into owned fields, so the borrow is
             // released before the data blocks are taken mutably below.
             let mut buffer_meta = crate::meta::extract_buffer_meta(&buffer);
+            let buffer_address = buffer.address();
+            let buffer_kept = buffer.kept_flag();
 
             // The consumer has asked for fewer frames than the compositor
             // sends: decline this one before its pixels are mapped and copied.
@@ -1906,10 +2024,28 @@ fn create_stream_on_thread(
                                 if size == 0 {
                                     trace!("DMA-BUF buffer: size=0 (empty/skip frame), ignoring");
                                     None
-                                } else if config.dmabuf_passthrough {
+                                } else if passthrough_for_process.load(Ordering::Acquire) {
                                     // Zero-copy path: dup the FD and send descriptor
                                     // The encoder imports this FD directly via Vulkan/VA-API
                                     use std::os::fd::OwnedFd;
+
+                                    // A consumer that reads the buffer in place needs the compositor
+                                    // to leave it alone until the frame is dropped. With every
+                                    // keepable buffer in use the frame is skipped, which is the
+                                    // backpressure: the buffer goes back and the compositor draws on.
+                                    let hold = if config.hold_buffers {
+                                        let Some(hold) = holds_for_process.keep(buffer_address) else {
+                                            trace!(
+                                                "Stream {}: every keepable buffer is in use, frame skipped",
+                                                stream_id_for_callbacks
+                                            );
+                                            return;
+                                        };
+                                        buffer_kept.set(true);
+                                        Some(hold)
+                                    } else {
+                                        None
+                                    };
 
                                     // SAFETY: fd is valid from PipeWire buffer during this callback
                                     // SAFETY: fd is valid from PipeWire buffer during callback.
@@ -1941,6 +2077,8 @@ fn create_stream_on_thread(
                                                 modifier: negotiated_mod,
                                                 width: proc_neg_width.load(Ordering::Acquire),
                                                 height: proc_neg_height.load(Ordering::Acquire),
+                                                device: None,
+                                                hold: hold.map(|h| Box::new(h) as Box<dyn std::any::Any + Send + Sync>),
                                             };
 
                                             debug!(
@@ -2304,6 +2442,8 @@ fn create_stream_on_thread(
         state: StreamState::Connecting, // Initial state
         frame_count: 0,
         frame_tx,
+        holds,
+        passthrough,
     })
 }
 
@@ -2579,15 +2719,21 @@ fn build_stream_parameters(config: &StreamConfig) -> Result<(Vec<Vec<u8>>, Strin
         // on virtio-gpu. Producers that cannot supply linear skip this
         // MANDATORY param and fall through to the SHM pod below.
         // SPA Long is i64, DRM modifiers are u64 — reinterpret bits
-        let mod_linear = crate::ffi::drm_fourcc::DRM_FORMAT_MOD_LINEAR as i64;
+        // A consumer that imports the buffer offers the layouts its importer takes instead
+        // (`StreamConfig::dmabuf_modifiers`); a compositor on NVIDIA offers no linear one.
+        let layouts: Vec<i64> = config.dmabuf_modifiers.iter().map(|&m| m as i64).collect();
+        let default_layout = layouts
+            .first()
+            .copied()
+            .unwrap_or(crate::ffi::drm_fourcc::DRM_FORMAT_MOD_LINEAR as i64);
         dmabuf_obj.properties.push(Property {
             key: spa::param::format::FormatProperties::VideoModifier.as_raw(),
             flags: PropertyFlags::MANDATORY | PropertyFlags::DONT_FIXATE,
             value: Value::Choice(spa::pod::ChoiceValue::Long(spa::utils::Choice(
                 spa::utils::ChoiceFlags::empty(),
                 spa::utils::ChoiceEnum::Enum {
-                    default: mod_linear,
-                    alternatives: vec![mod_linear],
+                    default: default_layout,
+                    alternatives: layouts,
                 },
             ))),
         });
@@ -2598,8 +2744,9 @@ fn build_stream_parameters(config: &StreamConfig) -> Result<(Vec<Vec<u8>>, Strin
             })?;
         let bytes = serialized.0.into_inner();
         info!(
-            "DmaBuf format param: {} bytes (MOD_LINEAR, MANDATORY|DONT_FIXATE)",
-            bytes.len()
+            "DmaBuf format param: {} bytes ({} layout(s), MANDATORY|DONT_FIXATE)",
+            bytes.len(),
+            config.dmabuf_modifiers.len()
         );
         param_pods.push(bytes);
     }
