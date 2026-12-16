@@ -257,6 +257,9 @@ struct ManagedStream {
     /// The buffers this stream keeps for its consumer (see [`crate::hold`])
     holds: crate::hold::Holds,
 
+    /// Whether the stream asks for PipeWire explicit sync, and the check that turns it off
+    sync_policy: StdArc<crate::explicit_sync::SyncPolicy>,
+
     /// Whether frames go out as DMA-BUFs, read by the process callback on every frame.
     passthrough: StdArc<AtomicBool>,
 }
@@ -1023,30 +1026,19 @@ fn run_pipewire_main_loop(
                         debug!("Stream {stream_id}: no such stream for the passthrough switch");
                         continue;
                     };
+                    let sync_before = managed.sync_policy.wanted(managed.passthrough.load(Ordering::Acquire));
                     managed.passthrough.store(modifiers.is_some(), Ordering::Release);
+                    let sync_after = managed.sync_policy.wanted(modifiers.is_some());
                     let layouts = modifiers.unwrap_or_else(crate::stream::linear_modifiers);
-                    if layouts == managed.config.dmabuf_modifiers {
+                    // Explicit sync is asked for with the buffers, so turning it on or off renegotiates too.
+                    if layouts == managed.config.dmabuf_modifiers && sync_before == sync_after {
                         continue;
                     }
                     managed.config.dmabuf_modifiers = layouts;
                     if !managed.config.use_dmabuf {
                         continue;
                     }
-                    // The stream offers its layouts again, which makes the producer renegotiate.
-                    let renegotiated = build_stream_parameters(&managed.config).and_then(|(bytes, summary)| {
-                        let mut pods: Vec<&Pod> = bytes.iter().filter_map(|b| Pod::from_bytes(b)).collect();
-                        managed
-                            .stream
-                            .update_params(&mut pods)
-                            .map_err(|e| {
-                                PipeWireError::InvalidParameter(format!("update_params for layouts failed: {e}"))
-                            })
-                            .map(|()| summary)
-                    });
-                    match renegotiated {
-                        Ok(summary) => info!("Stream {stream_id}: offering layouts again ({summary})"),
-                        Err(e) => warn!("Stream {stream_id}: couldn't offer layouts again: {e}"),
-                    }
+                    offer_formats_again(managed);
                 }
 
                 PipeWireThreadCommand::SetStreamTags {
@@ -1092,6 +1084,9 @@ fn run_pipewire_main_loop(
         // A stream with no new frames never runs process(), so buffers its consumer has finished
         // with are given back here as well.
         for managed in streams.values() {
+            if managed.sync_policy.take_renegotiation() && managed.config.use_dmabuf {
+                offer_formats_again(managed);
+            }
             managed.holds.give_back(|address| {
                 // SAFETY: `give_back` only hands out buffers this stream kept, on this thread.
                 unsafe { crate::hold::requeue(&managed.stream, address) }
@@ -1436,6 +1431,10 @@ fn create_stream_on_thread(
     let holds_for_remove = holds.clone();
     let passthrough = StdArc::new(AtomicBool::new(config.dmabuf_passthrough));
     let passthrough_for_process = StdArc::clone(&passthrough);
+    let passthrough_for_params = StdArc::clone(&passthrough);
+    let sync_policy = StdArc::new(crate::explicit_sync::SyncPolicy::new(config.explicit_sync));
+    let sync_for_params = StdArc::clone(&sync_policy);
+    let sync_for_process = StdArc::clone(&sync_policy);
     // Only the process callback uses it, always on this thread.
     // With no capacity (reuse off) it allocates every frame and keeps nothing.
     let frame_pool = std::cell::RefCell::new(crate::frame_pool::FramePool::new(frame_pool_capacity));
@@ -1613,7 +1612,9 @@ fn create_stream_on_thread(
 
             // Request buffer metadata types from PipeWire.
             // Without this, compositors won't attach metadata to buffers.
-            if let Err(e) = request_buffer_metadata(stream, stream_id_for_callbacks) {
+            let explicit_sync = sync_for_params.wanted(passthrough_for_params.load(Ordering::Acquire))
+                && sync_for_params.drm().is_some();
+            if let Err(e) = request_buffer_metadata(stream, stream_id_for_callbacks, explicit_sync) {
                 warn!("Stream {} failed to request buffer metadata: {}", stream_id_for_callbacks, e);
             }
         })
@@ -1718,6 +1719,35 @@ fn create_stream_on_thread(
             let mut buffer_meta = crate::meta::extract_buffer_meta(&buffer);
             let buffer_address = buffer.address();
             let buffer_kept = buffer.kept_flag();
+
+            // A buffer with explicit sync is read only once the compositor has finished drawing it, and its
+            // release point is signaled when the frame has been used, or at once if no frame is sent.
+            let mut frame_sync = None;
+            let sync_device = sync_for_process.enabled().then(|| sync_for_process.drm()).flatten();
+            if let Some(drm) = sync_device {
+                match buffer.frame_sync(drm) {
+                    Ok(Some(sync)) => {
+                        let wait_began = std::time::Instant::now();
+                        match sync.acquire.wait(sync.acquire_point, crate::explicit_sync::acquire_timeout()) {
+                            Ok(crate::syncobj::Waited::Signaled) => sync_for_process.record_success(wait_began.elapsed()),
+                            Ok(crate::syncobj::Waited::TimedOut) => {
+                                sync_for_process.record_failure("the acquire point wasn't signaled in time");
+                                return;
+                            }
+                            Err(e) => {
+                                sync_for_process.record_failure(&format!("waiting for the acquire point failed: {e}"));
+                                return;
+                            }
+                        }
+                        frame_sync = Some(sync);
+                    }
+                    Ok(None) => {}
+                    Err(e) => {
+                        sync_for_process.record_failure(&format!("the buffer's sync points are unusable: {e}"));
+                        return;
+                    }
+                }
+            }
 
             // The consumer has asked for fewer frames than the compositor
             // sends: decline this one before its pixels are mapped and copied.
@@ -2034,7 +2064,8 @@ fn create_stream_on_thread(
                                     // keepable buffer in use the frame is skipped, which is the
                                     // backpressure: the buffer goes back and the compositor draws on.
                                     let hold = if config.hold_buffers {
-                                        let Some(hold) = holds_for_process.keep(buffer_address) else {
+                                        let Some(hold) = holds_for_process.keep(buffer_address, frame_sync.take().map(|sync| sync.release))
+                                        else {
                                             trace!(
                                                 "Stream {}: every keepable buffer is in use, frame skipped",
                                                 stream_id_for_callbacks
@@ -2443,8 +2474,27 @@ fn create_stream_on_thread(
         frame_count: 0,
         frame_tx,
         holds,
+        sync_policy,
         passthrough,
     })
+}
+
+/// The stream offers its formats again, which makes the producer renegotiate: a layout it hadn't offered, or
+/// whether to ask for explicit sync, takes effect with the next negotiation.
+fn offer_formats_again(managed: &ManagedStream) {
+    let stream_id = managed.id;
+    let renegotiated = build_stream_parameters(&managed.config).and_then(|(bytes, summary)| {
+        let mut pods: Vec<&Pod> = bytes.iter().filter_map(|b| Pod::from_bytes(b)).collect();
+        managed
+            .stream
+            .update_params(&mut pods)
+            .map_err(|e| PipeWireError::InvalidParameter(format!("update_params for layouts failed: {e}")))
+            .map(|()| summary)
+    });
+    match renegotiated {
+        Ok(summary) => info!("Stream {stream_id}: offering layouts again ({summary})"),
+        Err(e) => warn!("Stream {stream_id}: couldn't offer layouts again: {e}"),
+    }
 }
 
 /// Request buffer metadata types from PipeWire via stream.update_params().
@@ -2454,7 +2504,7 @@ fn create_stream_on_thread(
 /// won't attach metadata even if they support it.
 ///
 /// This follows the same pattern as OBS and xdg-desktop-portal-wlr.
-fn request_buffer_metadata(stream: &pipewire::stream::Stream, stream_id: u32) -> Result<()> {
+fn request_buffer_metadata(stream: &pipewire::stream::Stream, stream_id: u32, explicit_sync: bool) -> Result<()> {
     use std::io::Cursor;
 
     use pipewire::spa;
@@ -2570,6 +2620,56 @@ fn request_buffer_metadata(stream: &pipewire::stream::Stream, stream_id: u32) ->
                 );
             }
         }
+    }
+
+    if explicit_sync {
+        // Explicit sync (PipeWire 1.2): the buffers carry a sync timeline and two extra sync object blocks.
+        // The Buffers param that insists on it goes first and a plain one after it, so a producer without
+        // explicit sync still negotiates, as the consumers that ask for it (OBS, for one) do.
+        let timeline_meta = spa::pod::Object {
+            type_: spa::utils::SpaTypes::ObjectParamMeta.as_raw(),
+            id: spa::param::ParamType::Meta.as_raw(),
+            properties: vec![
+                spa::pod::Property::new(
+                    libspa_sys::SPA_PARAM_META_type,
+                    Value::Id(spa::utils::Id(crate::explicit_sync::SPA_META_SYNC_TIMELINE)),
+                ),
+                spa::pod::Property::new(libspa_sys::SPA_PARAM_META_size, Value::Int(24)),
+            ],
+        };
+        let buffers = |data_types: i32, mandatory_meta: Option<u32>| {
+            let mut properties = vec![spa::pod::Property::new(
+                libspa_sys::SPA_PARAM_BUFFERS_dataType,
+                Value::Int(data_types),
+            )];
+            if let Some(meta) = mandatory_meta {
+                properties.push(spa::pod::Property {
+                    key: crate::explicit_sync::SPA_PARAM_BUFFERS_META_TYPE,
+                    flags: spa::pod::PropertyFlags::MANDATORY,
+                    value: Value::Int(1 << meta),
+                });
+            }
+            spa::pod::Object {
+                type_: spa::utils::SpaTypes::ObjectParamBuffers.as_raw(),
+                id: spa::param::ParamType::Buffers.as_raw(),
+                properties,
+            }
+        };
+        let (memory, dma_buf) = ((1 << 1) | (1 << 2), 1 << 3);
+        for object in [
+            buffers(dma_buf, Some(crate::explicit_sync::SPA_META_SYNC_TIMELINE)),
+            buffers(memory | dma_buf, None),
+            timeline_meta,
+        ] {
+            match PodSerializer::serialize(Cursor::new(Vec::new()), &Value::Object(object)) {
+                Ok(serialized) => param_bytes_list.push(serialized.0.into_inner()),
+                Err(e) => warn!(
+                    "Stream {}: failed to serialize an explicit sync param: {:?}",
+                    stream_id, e
+                ),
+            }
+        }
+        debug!("Stream {}: asked for explicit sync", stream_id);
     }
 
     if param_bytes_list.is_empty() {

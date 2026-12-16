@@ -51,6 +51,13 @@ pub struct StreamConfig {
     /// importer takes, since a compositor on NVIDIA, for one, offers no linear layout at all.
     pub dmabuf_modifiers: Vec<u64>,
 
+    /// Ask the producer for PipeWire explicit sync (PipeWire 1.2 and a compositor that has it) while
+    /// DMA-BUFs are passed through. The stream then waits for the compositor's acquire point before a frame
+    /// is sent and signals the release point when the frame is dropped, so the consumer reads a buffer the
+    /// compositor has finished drawing. If waiting fails repeatedly the stream falls back to the DMA-BUFs'
+    /// implicit fences by itself. Needs `hold_buffers`: the release point has to wait for the consumer.
+    pub explicit_sync: bool,
+
     /// The node's PipeWire serial (`object.serial`), when the ScreenCast portal gave one
     /// (`pipewire-serial`, portal interface version 6). The stream then targets the node by
     /// `target.object` with this serial, which is never reused, instead of by its node id,
@@ -82,6 +89,7 @@ impl StreamConfig {
             dmabuf_passthrough: false,
             hold_buffers: false,
             dmabuf_modifiers: linear_modifiers(),
+            explicit_sync: false,
             target_serial: None,
         }
     }

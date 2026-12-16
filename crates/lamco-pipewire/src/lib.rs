@@ -208,6 +208,7 @@ pub mod config;
 pub mod connection;
 pub mod coordinator;
 pub mod error;
+mod explicit_sync;
 pub mod ffi;
 pub mod format;
 pub mod frame;
@@ -220,6 +221,7 @@ pub mod orientation;
 mod pw_lifecycle;
 pub mod pw_thread;
 pub mod stream;
+mod syncobj;
 pub mod tags;
 pub mod thread_comm;
 
