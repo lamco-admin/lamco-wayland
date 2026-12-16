@@ -13,7 +13,9 @@ expose. Pick the line that matches your target environment.
 
 | Line | `lamco-pipewire` | `lamco-wayland` (meta) | `lamco-video` | `lamco-portal` | PipeWire/SPA bindings | Metadata path | System libpipewire floor |
 |---|---|---|---|---|---|---|---|
-| **0.13.x (current)** | **0.11.0** | **0.13.0** | **0.7.0** | **0.6.0** | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | **0.3.62** (targeting by serial: 0.3.64, which a portal sending one already has) |
+| **0.15.x (current)** | **0.13.0** | **0.15.0** | **0.9.0** | **0.6.2** | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | **0.3.62** (targeting by serial: 0.3.64, which a portal sending one already has) |
+| 0.14.x (superseded) | 0.12.0 | 0.14.0 | 0.8.0 | 0.6.2 | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | 0.3.62 |
+| 0.13.x (superseded) | 0.11.2 | 0.13.2 | 0.7.1 | 0.6.2 | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | 0.3.62 |
 | 0.12.x (superseded) | 0.11.0 | 0.12.0 | 0.7.0 | 0.5.4 | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | 0.3.62 |
 | 0.11.x (superseded) | 0.10.3 | 0.11.5 | 0.6.2 | 0.5.4 | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | 0.3.62 |
 | 0.10.x (superseded) | 0.9.0 | 0.10.2 | 0.5.0 | 0.5.2 | 0.10 | safe `find_meta` wrappers (`unsafe`-free) | 0.3.62 |
@@ -164,8 +166,8 @@ lamco-pipewire = "0.5"
 lamco-wayland  = "0.5"
 ```
 
-Cargo's caret ranges keep you on the chosen line: `lamco-pipewire = "0.12"` resolves to
-the latest `0.12.z`, `lamco-wayland = "0.14"` to the latest `0.14.z`, and `"0.5"` to the
+Cargo's caret ranges keep you on the chosen line: `lamco-pipewire = "0.13"` resolves to
+the latest `0.13.z`, `lamco-wayland = "0.15"` to the latest `0.15.z`, and `"0.5"` to the
 latest `0.5.z` (frozen at 0.5.13/0.5.12).
 The two lines are **not** semver-compatible with each other, so pin to one
 line deliberately.

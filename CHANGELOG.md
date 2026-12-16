@@ -5,6 +5,43 @@ All notable changes to the lamco-wayland workspace will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0] - 2026-12-16
+
+A consumer that reads a captured frame's DMA-BUF in place can now also let the compositor and the GPU
+order their work with PipeWire explicit sync, instead of relying on the DMA-BUF's implicit fences. It is
+off unless the consumer turns it on. Breaking for code that builds `StreamConfig` with a struct literal.
+
+### Added
+- **lamco-pipewire 0.13.0:** `StreamConfig::explicit_sync` (default `false`). With `dmabuf_passthrough` and
+  `hold_buffers`, the stream asks the producer for explicit sync: a Buffers parameter that requires the
+  sync timeline is offered ahead of a plain one, together with the `SPA_META_SyncTimeline` metadata. A
+  compositor that has it, such as Mutter 50 and KWin 6.8 on PipeWire 1.2 or newer, answers with the
+  timeline's two DRM syncobj file descriptors in each buffer. The stream waits for the compositor's acquire
+  point before it sends a frame, and signals the release point when the frame's hold is dropped, so the
+  consumer reads a buffer the compositor has finished drawing and the compositor doesn't reuse one the
+  consumer still reads. It is only asked for while GPU buffers are on.
+- **lamco-pipewire 0.13.0:** A runtime check per stream. The acquire wait is 250 ms, or the number of
+  milliseconds in `LAMCO_PIPEWIRE_ACQUIRE_TIMEOUT_MS`. Three failed waits in a row turn explicit sync off for
+  that stream and renegotiate without it, so a producer that advertises explicit sync without making it
+  work, as some NVIDIA setups do, falls back to implicit sync with plain buffers. The wait statistics are
+  logged every 300 frames.
+- **lamco-pipewire 0.13.0:** A small DRM syncobj wrapper (import, timeline wait, timeline signal) that opens
+  the first render node with timeline support. It is internal.
+
+### Changed
+- **lamco-pipewire 0.13.0:** A frame sent with explicit sync releases its buffer through the release point
+  when its hold is dropped, where a frame without it is requeued as before.
+- **lamco-video 0.9.0:** Requires lamco-pipewire 0.13.0. Its public API carries `lamco_pipewire::VideoFrame`,
+  so a new lamco-pipewire line makes this a new line too. No code of its own changed.
+- **lamco-wayland 0.15.0:** Requires lamco-pipewire 0.13.0 and lamco-video 0.9.0, and re-exports both.
+
+### Tested
+- Explicit sync, with the DMA-BUF lane and PipeWire 1.6, on Mutter 50.1 with an NVIDIA RTX 4060 and on KWin
+  6.8.4 with the same card and with an Intel GPU under Mesa: buffers carry the sync blocks, the picture is
+  right, forced failures fall back to plain buffers, and two output mode changes renegotiate with explicit
+  sync each time. Mutter 50.1 aborts inside Mesa when an Intel virtual function is its render GPU, also at
+  login with no capture running, so that combination can't be tested through this crate.
+
 ## [0.14.0] - 2026-12-16
 
 A consumer that reads a captured frame's DMA-BUF in place, such as a hardware encoder, can now do so
