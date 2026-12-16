@@ -5,29 +5,34 @@ All notable changes to the lamco-wayland workspace will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.13.2] - 2026-12-16
 
 ### Added
-- **lamco-portal:** `PortalSessionHandle::close_session` closes the portal session over D-Bus and
-  waits for the answer.
+- **lamco-portal 0.6.2:** `PortalSessionHandle::close_session` closes the portal session over D-Bus
+  and waits for the answer.
+
+### Changed
+- **lamco-video 0.7.1:** Requires lamco-pipewire 0.11.2, so `BitmapConverter` places the rows of an
+  NV12 or I420 frame correctly. The metacrate requires lamco-pipewire 0.11.2, lamco-portal 0.6.2 and
+  lamco-video 0.7.1.
 
 ### Fixed
-- **lamco-wayland:** The two crate-level examples are compiled doctests against the real API. They
+- **lamco-wayland 0.13.2:** The two crate-level examples are compiled doctests against the real API. They
   called `pipewire_fd()` on the tuple `create_session` returns and builder methods that don't exist.
   The README example is corrected the same way, and the documentation no longer says "Tested on"
   GNOME, KDE Plasma and Sway, since no test in the repository runs against a compositor.
-- **lamco-pipewire, lamco-video:** The documentation says Rust 1.95, not 1.77, passes the portal's
-  file descriptor to `connect` as an `OwnedFd`, and calls the performance figures design targets.
+- **lamco-pipewire 0.11.2, lamco-video 0.7.1:** The documentation says Rust 1.95, not 1.77, passes the
+  portal's file descriptor to `connect` as an `OwnedFd`, and calls the performance figures design targets.
   `BitmapConverter`, `BufferPool` and `DamageTracker` lost their unneeded `unsafe impl Send`.
-- **lamco-portal:** `PortalSessionHandle::close` sends `Close` to the portal from a task on the current
+- **lamco-portal 0.6.2:** `PortalSessionHandle::close` sends `Close` to the portal from a task on the current
   Tokio runtime instead of only dropping the handle, and `PortalManager::cleanup` closes the sessions
   the manager created. Both did nothing before, against their documentation.
-- **lamco-pipewire:** `supported_formats()` returns the four formats a stream offers (`BGRx`, `BGRA`,
+- **lamco-pipewire 0.11.2:** `supported_formats()` returns the four formats a stream offers (`BGRx`, `BGRA`,
   `RGBx`, `RGBA`), not the nine it listed before.
-- **lamco-pipewire:** `convert_format` honors the source and destination strides for NV12 and I420.
+- **lamco-pipewire 0.11.2:** `convert_format` honors the source and destination strides for NV12 and I420.
   `BitmapConverter` in `lamco-video` passes a 64-byte-aligned destination stride, and the rows of an
   NV12 or I420 frame came out misplaced whenever that wasn't `width * 4`.
-- **lamco-pipewire:** `convert_format` returns `FormatConversionFailed` when the source or destination is
+- **lamco-pipewire 0.11.2:** `convert_format` returns `FormatConversionFailed` when the source or destination is
   shorter than the picture. A same-format conversion into a short destination panicked.
 
 ## [0.13.1] - 2026-12-15

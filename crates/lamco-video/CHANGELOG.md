@@ -5,7 +5,12 @@ All notable changes to lamco-video will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.7.1] - 2026-12-16
+
+### Changed
+- Requires lamco-pipewire 0.11.2. Its `convert_format` honors strides for NV12 and I420, and
+  `BitmapConverter` passes it a 64-byte-aligned destination stride, so with 0.11.1 or earlier the
+  rows of an NV12 or I420 frame came out misplaced whenever that wasn't `width * 4`.
 
 ### Fixed
 - **`BitmapConverter`, `BufferPool` and `DamageTracker` are `Send` without `unsafe impl Send`.**
