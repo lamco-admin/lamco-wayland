@@ -134,7 +134,7 @@ The converter supports these RDP-compatible output formats:
 
 ```toml
 [dependencies]
-lamco-video = { version = "0.7", features = ["full"] }
+lamco-video = { version = "0.8", features = ["full"] }
 ```
 
 `lamco-video` tracks the `lamco-pipewire` line it re-exports: **0.7.x** pairs with

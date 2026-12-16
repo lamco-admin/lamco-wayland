@@ -5,6 +5,39 @@ All notable changes to the lamco-wayland workspace will be documented in this fi
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0] - 2026-12-16
+
+A consumer that reads a captured frame's DMA-BUF in place, such as a hardware encoder, can now do so
+safely: the stream keeps the PipeWire buffer until the frame is dropped, and offers the layouts the
+consumer imports. Breaking for code that builds `StreamConfig`, `DmaBufDescriptor` or `RawFrameData`
+with a struct literal or matches `PipeWireThreadCommand` exhaustively.
+
+### Added
+- **lamco-pipewire 0.12.0:** `StreamConfig::hold_buffers`. With `dmabuf_passthrough`, the stream keeps each
+  DMA-BUF's PipeWire buffer out of the compositor's hands until the frame is dropped, instead of requeueing
+  it as soon as the frame is sent. At most `HELD_BUFFERS_MAX` (two) buffers are kept; when all are in use the
+  frame is skipped, which makes the compositor wait for the consumer. Dropping a frame records its buffer as
+  released and the PipeWire thread requeues it on its next pass, because only that thread may; a buffer
+  PipeWire is destroying is forgotten first and never requeued.
+- **lamco-pipewire 0.12.0:** `StreamConfig::dmabuf_modifiers` and `stream::linear_modifiers()`. The DMA-BUF
+  layouts a stream offers, linear only by default. A producer that offers no linear layout, such as mutter
+  on NVIDIA, needs the layouts the consumer's importer takes.
+- **lamco-pipewire 0.12.0:** `PipeWireThreadCommand::SetDmabufLane`, `PipeWireThreadManager::set_dmabuf_lane`
+  and `DmabufSwitch` turn passthrough on or off for a running stream and offer its layouts again
+  (`update_params`), so the producer renegotiates on the same stream.
+- **lamco-pipewire 0.12.0:** `DmaBufDescriptor::device` (the `dev_t` of the buffer's device) and
+  `DmaBufDescriptor::hold` (what keeps the buffer alive), and `RawFrameData::dmabuf`, which carries a GPU
+  buffer from an in-process capture to the consumer as `FrameBuffer::DmaBuf`.
+- **lamco-pipewire 0.12.0:** `meta::MetaSource`, implemented for pipewire-rs's `Buffer` and for the stream's own
+  buffer type, which a frame can keep past the callback.
+
+### Changed
+- **lamco-pipewire 0.12.0:** `meta::extract_buffer_meta` takes any `MetaSource`, so existing callers that pass a
+  `pipewire::buffer::Buffer` compile unchanged.
+- **lamco-video 0.8.0:** Requires lamco-pipewire 0.12.0. Its public API carries `lamco_pipewire::VideoFrame`,
+  so the changed frame types make this a breaking release. No code of its own changed.
+- **lamco-wayland 0.14.0:** Requires lamco-pipewire 0.12.0 and lamco-video 0.8.0, and re-exports both.
+
 ## [0.13.2] - 2026-12-16
 
 ### Added

@@ -83,7 +83,7 @@ let manager = PipeWireManager::new(config)?;
 
 ```toml
 [dependencies]
-lamco-pipewire = { version = "0.11", features = ["full"] }
+lamco-pipewire = { version = "0.12", features = ["full"] }
 ```
 
 ## Versions & compatibility

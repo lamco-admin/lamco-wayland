@@ -3,7 +3,7 @@
 # PACKAGE IDENTITY
 # ============================================================================
 name = "lamco-video"
-version = "0.7.1"
+version = "0.8.0"
 
 # ============================================================================
 # PACKAGE CONFIGURATION (inherited from workspace)
@@ -118,7 +118,7 @@ needless_range_loop = "allow"
 # ============================================================================
 [dependencies]
 # PipeWire frame types (VideoFrame, PixelFormat, DamageRegion)
-lamco-pipewire = { path = "../lamco-pipewire", version = "0.11.2" }
+lamco-pipewire = { path = "../lamco-pipewire", version = "0.12.0" }
 
 # Async runtime
 tokio = { version = "1", features = ["sync", "rt", "time"] }

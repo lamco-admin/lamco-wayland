@@ -155,17 +155,17 @@ See [`../CHANGELOG.md`](../CHANGELOG.md) for the complete per-version history.
 
 ```toml
 # Current line (recommended for new code)
-lamco-pipewire = "0.11"
+lamco-pipewire = "0.12"
 # or the whole stack:
-lamco-wayland  = "0.13"
+lamco-wayland  = "0.14"
 
 # Frozen low-floor line, for older/minimal libpipewire environments
 lamco-pipewire = "0.5"
 lamco-wayland  = "0.5"
 ```
 
-Cargo's caret ranges keep you on the chosen line: `lamco-pipewire = "0.11"` resolves to
-the latest `0.11.z`, `lamco-wayland = "0.13"` to the latest `0.13.z`, and `"0.5"` to the
+Cargo's caret ranges keep you on the chosen line: `lamco-pipewire = "0.12"` resolves to
+the latest `0.12.z`, `lamco-wayland = "0.14"` to the latest `0.14.z`, and `"0.5"` to the
 latest `0.5.z` (frozen at 0.5.13/0.5.12).
 The two lines are **not** semver-compatible with each other, so pin to one
 line deliberately.
